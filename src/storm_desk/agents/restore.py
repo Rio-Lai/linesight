@@ -15,15 +15,18 @@ SYSTEM = (
 )
 
 
-def run(findings: list[dict], variant: str | dict, emit: Callable[[dict], None]) -> dict:
+def run(findings: list[dict], variant: str | dict, emit: Callable[[dict], None], risk=None) -> dict:
     """Returns the restore.plan payload."""
     var = planning._variant(variant)
     state: dict = {}
-    tools, submit = pt.restore_tools(findings, var, state)
-    base = planning.plan_restore(findings, var)
+    tools, submit = pt.restore_tools(findings, var, state, risk)
+    base = planning.plan_restore(findings, var, risk_result=risk)
     user = (f"Variant: {var['name']}. Objective: {var['objective']} There are {len(base['plans'])} damaged spans: "
             + ", ".join(p["damaged_sid"] for p in base["plans"]) + ".")
     fallback = lambda: {"order": [p["damaged_sid"] for p in base["plans"]],  # noqa: E731
                         "why": "Order follows the variant's weights; headroom is shared in that order.", "notes": []}
-    res = pt.run_loop("restore", SYSTEM, user, tools, submit, emit, fallback)
-    return pt.apply_restore(findings, var, res.final)
+    emit2, held = pt.tagged_emit(emit, var)
+    res = pt.run_loop("restore", SYSTEM, user, tools, submit, emit2, fallback)
+    out = pt.apply_restore(findings, var, res.final, risk)
+    pt.emit_decision(emit, "restore", var, held, pt.restore_summary(out), res.final)
+    return out

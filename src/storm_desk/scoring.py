@@ -110,10 +110,15 @@ def _load() -> dict:
         faults = defaultdict(list)
         for r in records("MATCH (f:Fault)-[:ON_ASSET]->(s:Segment) OPTIONAL MATCH (f)-[:CAUSED]->(o:Outage) "
                          "OPTIONAL MATCH (o)-[:DURING]->(w:WeatherEvent) RETURN s.sid AS seg, f.sid AS fid, "
-                         "f.cause AS cause, f.occurred_at AS at, o.customers_interrupted AS ci, "
+                         "f.cause AS cause, f.code AS fcode, f.occurred_at AS at, o.customers_interrupted AS ci, "
                          "o.duration_min AS dur, w.name AS wx"):
             faults[r["seg"]].append(r)
         D["faults"] = faults
+        attributed = {(r["seg"], r["fid"]) for r in records(
+            "MATCH (f:Fault)-[:ATTRIBUTED_TO]->(:VegetationSurvey)-[:ON_SEGMENT]->(s:Segment) "
+            "RETURN s.sid AS seg, f.sid AS fid")}
+        D["veg_faults"] = {sid: [f for f in fl if f["cause"] == "vegetation" or (sid, f["fid"]) in attributed]
+                           for sid, fl in faults.items()}
         # alarms on any asset
         D["alarms"] = defaultdict(list)
         D["alarm_wo"] = {}
@@ -195,7 +200,14 @@ def span_probability(D, seg: dict, gust: float) -> tuple[float, dict]:
             vm *= 1.4
         if v["cl"] is not None and v["req"] is not None and v["cl"] < v["req"]:
             vm *= 1.2
+    vf = D["veg_faults"].get(seg["sid"], [])
+    recur = 1.0
+    if vf and v and v["st"] == "overdue":
+        recur = 2.5          # tree fault already happened here and the survey is still overdue
+    elif vf and v and v["st"] == "cut_due":
+        recur = 1.3
     f["vegetation"] = round(vm, 2)
+    f["veg_recurrence"] = recur
     sf = _storm_faults(D, seg["sid"])
     other = len(D["faults"].get(seg["sid"], [])) - len(sf)
     f["history"] = round(min(3.5, 1 + 0.8 * len(sf)) * (1 + 0.1 * min(other, 3)), 2)
@@ -203,7 +215,7 @@ def span_probability(D, seg: dict, gust: float) -> tuple[float, dict]:
     wood = 1.1 if "wood" in (seg["construction"] or "").lower() else 1.0
     f["age_construction"] = round(min(1.6, 1 + 0.012 * max(0, age - 35)) * wood, 2)
     odds = base / (1 - base)
-    for k in ("condition", "vegetation", "history", "age_construction"):
+    for k in ("condition", "vegetation", "veg_recurrence", "history", "age_construction"):
         odds *= f[k]
     p = min(0.85, odds / (1 + odds))
     return round(p, 4), f
@@ -416,6 +428,11 @@ def _span_item(D, seg: dict, gust: float, t_hit: float | None) -> dict | None:
                        + ("; ash dieback recorded." if v["ash"] else "."))
     elif v and v["ash"]:
         reasons.append("Ash dieback recorded in the vegetation survey.")
+    vf = D["veg_faults"].get(seg["sid"], [])
+    if vf and v and v["st"] in ("overdue", "cut_due"):
+        lf = max(vf, key=lambda f: str(f["at"]))
+        reasons.append(f"Tree fault here on {str(lf['at'])[:10]} ({lf['fcode'] or lf['fid']}); survey still "
+                       f"{v['st'].replace('_', ' ')} (next cut {'was ' if v['st'] == 'overdue' else ''}due {v['due']}).")
     if sf:
         desc = ", ".join(f"{f['cause']} {str(f['at'])[:10]}" + (f" ({f['wx']})" if f["wx"] else "") for f in
                          sorted(sf, key=lambda f: str(f["at"]))[:3])
@@ -435,7 +452,7 @@ def _span_item(D, seg: dict, gust: float, t_hit: float | None) -> dict | None:
             "cml_expected": money["cml_expected"], "reasons": reasons, "path": nodes, "path_edges": edges,
             "lat": seg["lat"], "lon": seg["lon"], "gust_ms": round(gust, 1), "t_hit": t_hit,
             "signals": {"not_restorable": not rf["restorable"], "veg_status": v["st"] if v else None, "ash_dieback": bool(v and v["ash"]),
-                        "storm_faults": len(sf), "health_index": hi, "factors": factors,
+                        "storm_faults": len(sf), "veg_recurrence": len(vf) > 0 and bool(v) and v["st"] in ("overdue", "cut_due"), "health_index": hi, "factors": factors,
                         "feeder": line["sid"], "primary": D["feeder_primary"].get(line["sid"])},
             "assumptions": ASSUME["span"], "psr_scaling_note": f"PSR estimate = sample count x {config.SAMPLE_SCALE}"}
 

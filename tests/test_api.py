@@ -39,7 +39,6 @@ def test_realnet():
 
 
 def test_eval_and_plans_empty():
-    assert client.post("/api/eval").json()["implemented"] is False
     assert client.get("/api/plans").status_code == 200
     assert client.get("/api/audit").status_code == 200
 

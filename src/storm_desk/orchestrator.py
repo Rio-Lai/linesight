@@ -103,10 +103,10 @@ def run_variant(run: Run, variant: dict, risk: dict | None) -> None:
                 time.sleep((t - prev) * scale)
                 prev = t
             run.emit({"type": "drone.finding", **{**f, "variant": vid}})   # includes lat/lon from planning
-    restore = call_agent(run, "restore", "run", findings, variant, expect="restore.plan")
+    restore = call_agent(run, "restore", "run", findings, variant, expect="restore.plan", risk=risk)
     if restore is not None:
         restore.setdefault("variant", vid)
-    dispatch = call_agent(run, "dispatch", "run", findings, restore or {"plans": []}, variant, expect="dispatch.plan")
+    dispatch = call_agent(run, "dispatch", "run", findings, restore or {"plans": []}, variant, expect="dispatch.plan", risk=risk)
     if dispatch is not None:
         dispatch.setdefault("variant", vid)
     emit_plan(run, variant, mission, findings, restore, dispatch, risk)

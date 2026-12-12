@@ -1,12 +1,13 @@
-# Storm Desk: plan
+# Linesight by RealityUAV: plan
 
-RealityUAV Grid Ops: Storm Desk. A storm crosses the fictional Severn Vale Power Networks area. Five agents work out
+**Linesight by RealityUAV** is an agent control room for power-network operations: AI agents do the work, a human
+controller stays in charge. Today's demo scenario is **Storm Severn** (a fictional preset): a storm crosses the fictional Severn Vale Power Networks area. Five agents work out
 what is at risk, who loses supply, where to fly drones, how to back-feed and who to send. A human controller compares
 two plan variants and approves one, which merges it into the TuringDB graph. Code freeze 18:15; no new features after 17:00.
 
 ## Demo path (the 2-minute story, about 90 s of it automated)
 
-1. Open http://127.0.0.1:8000. Dark 3D map of the network, segments coloured by health. Mode switch: Replay (default) / Live.
+1. Open http://127.0.0.1:8000 (Linesight). Dark 3D map of the network, segments coloured by health. Mode switch: Replay (default) / Live.
 2. Press **Run storm**. The storm front sweeps SW→NE. **Watch** lists the spans in its path, which pulse as it passes.
 3. **Risk** (the star) ranks what matters: each item has a £ exposure, customers and PSR customers, and the graph path
    that justifies it (segment → feeder/circuit → primary → customers/PSR). Clicking an item lights up the path on the

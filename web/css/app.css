@@ -1,4 +1,4 @@
-/* Storm Desk: layout and components on top of the kit's theme.css. Projector-readable: key numbers >= 20 px, text >= 14 px. */
+/* Linesight: layout and components on top of the kit's theme.css. Projector-readable: key numbers >= 20 px, text >= 14 px. */
 :root{
   --lw:clamp(340px,25vw,430px); --rw:clamp(380px,28vw,470px);
   --rwe:var(--rw); --storm:var(--scan); --hot:var(--ir);

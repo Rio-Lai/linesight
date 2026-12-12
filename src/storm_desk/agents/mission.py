@@ -25,5 +25,8 @@ def run(risk_result: dict, variant: str | dict, emit: Callable[[dict], None]) ->
     tools, submit = pt.mission_tools(risk_result, var, state)
     user = (f"Variant: {var['name']}. Objective: {var['objective']} Plan the inspection sorties for the spans "
             f"the Risk agent ranked ({len(risk_result.get('items', []))} items).")
-    res = pt.run_loop("mission", SYSTEM, user, tools, submit, emit, lambda: pt.mission_default(plan0))
-    return pt.apply_mission(plan0, res.final)
+    emit2, held = pt.tagged_emit(emit, var)
+    res = pt.run_loop("mission", SYSTEM, user, tools, submit, emit2, lambda: pt.mission_default(plan0))
+    out = pt.apply_mission(plan0, res.final)
+    pt.emit_decision(emit, "mission", var, held, pt.mission_summary(out, risk_result, var), res.final)
+    return out

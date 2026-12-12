@@ -14,14 +14,18 @@ SYSTEM = (
 )
 
 
-def run(findings: list[dict], restore_plan: dict, variant: str | dict, emit: Callable[[dict], None]) -> dict:
+def run(findings: list[dict], restore_plan: dict, variant: str | dict, emit: Callable[[dict], None],
+        risk=None) -> dict:
     """Returns the dispatch.plan payload."""
     var = planning._variant(variant)
     state: dict = {}
-    tools, submit = pt.dispatch_tools(findings, restore_plan, var, state)
-    base = planning.plan_dispatch(findings, restore_plan, var)
+    tools, submit = pt.dispatch_tools(findings, restore_plan, var, state, risk)
+    base = planning.plan_dispatch(findings, restore_plan, var, risk_result=risk)
     user = f"Variant: {var['name']}. Objective: {var['objective']} {len(base['work_orders'])} work orders to draft."
     fallback = lambda: {"why": "Nearest suitable crew for each repair; generators go to PSR customers who stay off.",  # noqa: E731
                         "notes": []}
-    res = pt.run_loop("dispatch", SYSTEM, user, tools, submit, emit, fallback)
-    return pt.apply_dispatch(findings, restore_plan, var, res.final)
+    emit2, held = pt.tagged_emit(emit, var)
+    res = pt.run_loop("dispatch", SYSTEM, user, tools, submit, emit2, fallback)
+    out = pt.apply_dispatch(findings, restore_plan, var, res.final, risk)
+    pt.emit_decision(emit, "dispatch", var, held, pt.dispatch_summary(out), res.final)
+    return out

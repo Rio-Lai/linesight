@@ -1,4 +1,4 @@
-// Storm Desk: wires the map, layers, panels and the SSE event stream together.
+// Linesight (by RealityUAV): wires the map, layers, panels and the SSE event stream together.
 import { createMap } from "../kit/map.js";
 import { initTheme, setTheme } from "../kit/theme.js";
 import { toast } from "../kit/ui.js";

@@ -151,10 +151,17 @@ def audit(run_id: str | None = None) -> dict:
     return writeback.audit(run_id)
 
 
+class EvalReq(BaseModel):
+    mode: str | None = None
+
+
 @app.post("/api/eval")
-def eval_endpoint() -> dict:
+def eval_endpoint(req: EvalReq | None = None) -> dict:
     from . import eval as ev
-    return ev.run_eval()
+    try:
+        return ev.run_eval(req.mode if req else None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 class _NoCacheStatic(StaticFiles):

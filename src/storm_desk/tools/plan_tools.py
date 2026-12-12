@@ -182,3 +182,71 @@ def run_loop(agent: str, system: str, user: str, tools: list, submit, emit, fall
     from ..agents.base import run_agent
     return run_agent(agent=agent, model=config.MODEL_FAST, effort=config.EFFORT_FAST, system=system, user=user,
                      tools=tools, submit=submit, emit=emit, fallback=fallback, max_turns=4)
+
+
+# ------------------------------------------------------------------------------- feed lines (per variant, no globals)
+
+SHORT = {"psr_first": "Vulnerable first", "min_cml": "Fewest minutes lost"}
+
+
+def short_name(variant: dict) -> str:
+    return SHORT.get(variant["id"], variant["name"])
+
+
+def tagged_emit(emit: Callable[[dict], None], variant: dict):
+    """Wrap `emit`: prefix every agent.log with the variant's short name and hold back the base loop's own
+    `decision` line (the caller emits a one-line summary after applying the answer). Returns (emit2, held)."""
+    tag = f"[{short_name(variant)}] "
+    held: dict = {}
+
+    def emit2(ev: dict) -> None:
+        if ev.get("type") == "agent.log":
+            if ev.get("kind") == "decision":
+                held.update(ev)
+                return
+            ev = {**ev, "text": tag + str(ev.get("text", ""))}
+        emit(ev)
+    return emit2, held
+
+
+def emit_decision(emit: Callable[[dict], None], agent: str, variant: dict, held: dict, summary: str,
+                  final: dict | None) -> None:
+    why = held.get("why") or (final or {}).get("why")
+    ev = {"type": "agent.log", "agent": agent, "kind": "decision", "text": f"[{short_name(variant)}] {summary}"}
+    if why:
+        ev["why"] = why
+    emit(ev)
+
+
+def mission_summary(plan: dict, risk: dict, variant: dict) -> str:
+    from .. import planning
+    ss = plan["sorties"]
+    if not ss:
+        return "No sorties planned."
+    tg = {t["sid"]: t for t in planning._prioritise(risk, variant)}
+    first = ss[0]
+    sids = [w["sid"] for w in first["waypoints"]]
+    cust = sum(int(tg.get(x, {}).get("customers") or 0) for x in sids)
+    psr = sum(int(tg.get(x, {}).get("psr") or 0) for x in sids) * config.SAMPLE_SCALE
+    gp = len(plan.get("ground_patrol", []))
+    return (f"{len(ss)} sorties from {len({s['hub_id'] for s in ss})} hubs; first sortie covers {len(sids)} spans "
+            f"with about {cust:,} customers and {psr:,} PSR customers (estimate)"
+            + (f"; {gp} section(s) left to ground patrol" if gp else ""))
+
+
+def restore_summary(rp: dict) -> str:
+    plans = rp["plans"]
+    nops = sorted({s["nop"] for p in plans for s in p["steps"] if s["nop"] and s["ok"]})
+    back = sum(p["customers_restored"] for p in plans)
+    res = sum(p["residual_customers"] for p in plans)
+    psr = sum(p["psr_residual"] for p in plans)
+    return (f"{len(nops)} normally-open points to close, {back:,} customers back on supply; {res:,} left for repair, "
+            f"{psr:,} of them PSR customers (estimate) for generators")
+
+
+def dispatch_summary(dp: dict) -> str:
+    wos = dp["work_orders"]
+    crews = {w["crew"]["sid"] for w in wos if w.get("crew")}
+    gens = sum(len(w.get("generators") or []) for w in wos)
+    flagged = sum(1 for w in wos for p in w["parts"] if p.get("flag"))
+    return f"{len(wos)} work orders, {len(crews)} crews, {gens} generators, {flagged} parts flagged for stock or lead time"

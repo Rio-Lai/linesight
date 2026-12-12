@@ -210,3 +210,24 @@ def test_real_restore_steps_and_parts(real):
                         assert s["headroom_mw"] > 0 and s["load_mw"] <= s["headroom_mw"] + 1e-9
         for w in ch[v]["dispatch"]["work_orders"]:
             assert all(pt["sid"].startswith("part:") for pt in w["parts"])
+
+
+def test_concurrent_variants_match_sequential(real):
+    """The orchestrator runs both variants in threads: no shared per-variant state in planning."""
+    import threading
+    rr, seq = real
+    out, errs = {}, []
+
+    def work(v):
+        try:
+            for _ in range(3):
+                out[v] = P.plan_all(rr, v)
+        except Exception as e:  # pragma: no cover
+            errs.append(e)
+    ts = [threading.Thread(target=work, args=(v,)) for v in VARIANTS]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert not errs
+    for v in VARIANTS:
+        assert out[v]["metrics"] == seq[v]["metrics"]
+        assert out[v]["restore"] == seq[v]["restore"] and out[v]["dispatch"] == seq[v]["dispatch"]
