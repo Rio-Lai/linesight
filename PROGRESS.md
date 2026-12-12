@@ -4,6 +4,11 @@
 - **Two stray TuringDB changes (8 and 9)** from an early smoke test are still open (unsubmitted; main is unaffected).
   Deleting them was blocked by the permission check, so I've left them for you:
   `! uv run python -c "from storm_desk.db import Writer; w=Writer(); w.delete(8); w.delete(9)"`.
+- **Optional tidy-up before the demo:** 20 unsubmitted plan changes from our test runs are open on the TuringDB server
+  (main is unaffected; each run leaves its two plans open until one is approved). `scripts/cleanup_changes.py` lists
+  only changes that contain Linesight's own nodes and never touches others (change 1 etc.). Dry run:
+  `! uv run python scripts/cleanup_changes.py`; to delete: add `--delete`. Run it **before** starting the demo
+  server (it would otherwise delete the current run's plans). I haven't run the delete myself.
 - **FYI: a tiny scratch graph `storm_desk_scratch`** now exists on the TuringDB server (3 nodes). I used it to prove
   `CHANGE SUBMIT` works without putting a rehearsal merge into energy_grid's main. Harmless; tell me if you want it gone.
 - **Decision for you before the demo:** the approve → merge path into energy_grid has been tested everywhere except the
