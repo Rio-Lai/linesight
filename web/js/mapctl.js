@@ -1,3 +1,4 @@
+import { METRES_PER_UNIT } from "./geo.js";
 // Map controls (bottom-right), panel fold tabs, and footer credits.
 const $ = (s) => document.querySelector(s);
 
@@ -20,6 +21,7 @@ export function createMapControls(parent, { map, idx, director }) {
     }
     if (b.dataset.b) {
       map.setBasemap(b.dataset.b);
+      fitOsmTiles(map);
       el.querySelectorAll("[data-b]").forEach((x) => x.classList.toggle("on", x === b));
       credits.sync();
     }
@@ -60,5 +62,17 @@ export function initFolds() {
     const sync = () => { const off = document.documentElement.classList.contains(cls); b.setAttribute("aria-expanded", String(!off)); b.setAttribute("aria-label", `${off ? "Open" : "Collapse"} ${label} panel`); };
     b.addEventListener("click", () => { document.documentElement.classList.toggle(cls); sync(); });
     sync();
+  }
+}
+
+// The kit's OSM tiles assume one map unit = one metre; Linesight uses 10 m per unit (geo.js METRES_PER_UNIT), so
+// shrink the kit's tile group once, about the shared origin, to line the tiles up with the network.
+function fitOsmTiles(map) {
+  for (const g of map.scene.children) {
+    if (!g.isGroup || g.userData.sdScaled || !g.children.length) continue;
+    const w = g.children[0].geometry?.parameters?.width;
+    if (!g.children.every((m) => m.isMesh && m.geometry?.parameters?.width === w) || !(w > 5000)) continue;
+    g.scale.setScalar(1 / METRES_PER_UNIT);
+    g.userData.sdScaled = true;
   }
 }

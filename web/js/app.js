@@ -4,6 +4,7 @@ import { createVoice } from "./voice.js";
 import { initTheme, setTheme } from "../kit/theme.js";
 import { toast } from "../kit/ui.js";
 import * as api from "./api.js";
+import { LAT0, LON0 } from "./geo.js";
 import { indexNetwork, createNetLayer } from "./netlayer.js";
 import { createStorm } from "./storm.js";
 import { createBeacons, createPathLayer, createFx } from "./highlight.js";
@@ -45,7 +46,8 @@ const idx = indexNetwork(net);
 if (api.MOCK) (await import("./mock.js")).setNetwork(net, idx);
 
 // ---------------------------------------------------------------- map and layers
-const map = createMap($("#stage"), { extent: 6500, basemap: "plain", view: HOME_VIEW });
+// osm: the real place the map origin sits on (geo.js LAT0/LON0); zoom 10 so 5x5 tiles cover the network once rescaled
+const map = createMap($("#stage"), { extent: 6500, basemap: "plain", view: HOME_VIEW, osm: { lat: LAT0, lon: LON0, zoom: 10 } });
 // the kit only sets LineMaterial.resolution on resize, so lines added later would draw enormous: set it on creation
 {
   const orig = map.addLine, el = map.renderer.domElement;
