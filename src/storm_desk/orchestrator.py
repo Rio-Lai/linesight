@@ -201,7 +201,12 @@ def save_demo() -> dict:
         except Exception:
             continue
         if d.get("complete"):
-            (config.REPLAY_DIR / "demo_run.json").write_text(p.read_text())
+            # Keep the story only: everything up to run.done. Later events (eval lines, approvals) belong to
+            # that session, not to the recording; a replay must not show eval results nobody asked for.
+            evs = d["events"]
+            cut = next((i for i, e in enumerate(evs) if e.get("type") == "run.done"), len(evs) - 1)
+            d["events"] = [e for e in evs[: cut + 1] if e.get("agent") != "eval"]
+            (config.REPLAY_DIR / "demo_run.json").write_text(json.dumps(d))
             return {"saved": True, "from": p.name, "events": len(d["events"]),
                     "duration_s": d["events"][-1]["t"] if d["events"] else 0}
     return {"saved": False, "reason": "no complete live run recorded yet"}
