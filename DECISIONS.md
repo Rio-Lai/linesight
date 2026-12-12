@@ -63,14 +63,14 @@ PLAN.md) uses the product name; "Storm" stays only where it means the scenario. 
 package, repo name) stay as they are: renaming them mid-build risks breaking imports for no visible gain.
 Applied at the next integration point so the builders aren't interrupted.
 
-**D14 (14:58) Vegetation recurrence weighting, and an honest note on the eval margin.** The first eval of the
+**D14 (14:45) Vegetation recurrence weighting, and an honest note on the eval margin.** The first eval of the
 deterministic baseline scored 3/4: spans that already had a tree fault and whose survey is still overdue ranked low.
 We added a separate recurrence factor (×2.5 overdue, ×1.3 cut_due), from a 1.8 to 2.5 range set before measuring. At ×2.2
 only two such spans reach the top 20 and that scenario fails; at ×2.5 three do and it passes. So the vegetation
 scenario passes at the edge of the pre-stated range, not with room to spare. The other three scenarios pass
 comfortably. Eval reports the agent's score next to the deterministic baseline's so the agents' contribution is visible.
 
-**D15 (14:58) Drone findings use a fixed seed (`storm-severn-1`).** Damage is simulated deterministically per span
+**D15 (14:45) Drone findings use a fixed seed (`storm-severn-1`).** Damage is simulated deterministically per span
 (probability rising with p_fail). The seed was chosen so the preset run shows a realistic mix (some back-feedable
 feeders, some radial), which makes the restore and dispatch steps meaningful. It is scenario design, stated openly,
 not a tuned result.
