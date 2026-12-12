@@ -1,0 +1,31 @@
+# Linesight: voiceover for a 2-minute screen recording
+
+Timed to the demo replay in **Replay** mode (presenter mode on). Video time on the left; the replay starts when you
+press **Run storm** at 0:10. About 290 words in total, at a calm pace (around 150 words a minute). Plain spoken English.
+
+Before recording: start the server (`scripts/dev.sh`), open http://127.0.0.1:8000, full screen, Replay selected.
+Use **Pause** if you need a breath; the story clock and the narration stay in step because the replay pauses on the server.
+
+| Video | Replay | On screen | Say |
+|---|---|---|---|
+| 0:00 | (before) | Linesight title screen: the network map, idle | "This is Linesight, by RealityUAV. We build the drones that inspect power lines. Linesight is the control room where AI agents do the operational work, and a person stays in charge." |
+| 0:10 | 0 s | Press **Run storm**. The storm appears in the south-west | "A storm is forecast to cross a distribution network overnight. The network here is fictional, but built like a real one: about three thousand line sections, from the grid down to customers." |
+| 0:14 | 3 s | Watch agent; spans light up as the front passes | "The Watch agent reads the storm's track and finds the overhead lines in its path. About half of them." |
+| 0:21 | 10 s | Risk agent working; Cypher chips in the feed | "The Risk agent is the heart of it. It walks the graph in TuringDB, from each line to the substations and customers behind it, including people on the Priority Services Register, and puts a price on the exposure." |
+| 0:33 | 22 s | Top risk with its knock-on path; Act now tags | "Every risk comes with the path that justifies it. And where a known defect is already in alarm, it says act now, storm or no storm." |
+| 0:42 | 31 s | Mission: hubs appear, drones take off | "The Mission agent plans drone sorties to the riskiest lines, within each aircraft's battery budget, and picks a sensor for every line, with a reason." |
+| 0:50 | 39 s | Findings pop up: damage, vegetation, clear | "The drones report back: damage here, a tree in the line there, all clear elsewhere." |
+| 1:02 | 51 s | Restore: switches close, feeders relight | "The Restore agent finds back-feed routes through normally-open points, and checks the receiving substation has the headroom." |
+| 1:12 | 61 s | Dispatch: crews and generators move out | "Dispatch sends the nearest crews, checks spare parts, and moves mobile generators to vulnerable customers." |
+| 1:23 | 72 s | **Choose a plan**: the two plans side by side | "Now it's your call. Two plans, each on its own branch of the graph. One protects vulnerable customers first. The other gets the most people back soonest." |
+| 1:35 | ~84 s | Click **Approve** (and confirm) on one plan | "I'll approve this one. It merges into the graph, and the other is discarded." |
+| 1:42 | ~91 s | Audit tab | "Every action is on the record: which agent did it, why, and who approved it." |
+| 1:50 | (after) | Hold on the map, or the Linesight title | "Linesight. Your agents do the work. You stay in charge." |
+
+Notes for the presenter
+
+- Aircraft figures in the app are generic placeholders, and PSR counts marked "est." are scaled from a 1-in-70
+  sample. Don't quote them as real performance.
+- If asked "what do the agents add over the formula?": they choose what to verify, check the top items against the graph,
+  order the plans by your objective, and write the reasons a controller can audit. Eval shows they find all four
+  hidden problems in the data without being told what they are.

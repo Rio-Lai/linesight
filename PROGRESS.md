@@ -16,6 +16,17 @@
   energy_grid's history. I plan to do **one rehearsal approval** during the replay recording (~15:30) so the demo's
   merge is not its first. Say no if you'd rather the first merge be the live one.
 
+## Status (15:30)
+- Your answers applied: changes 8 and 9 deleted; `cleanup_changes.py --delete` removed 24 of Linesight's own test
+  changes (only change 1, not ours, remains open). Your 15:06 approval verified in main (ControllerDecision, approved
+  actions, hubs, sorties, findings, switching plans; HEAD edebf5d3). The scratch graph cannot be deleted through
+  TuringDB's API (D17); it stays, harmless.
+- Design pass to the v0.3 style (C) and presenter mode (B: backend done; replay re-timed so plans land at 72–78 s and
+  the approval fits inside the 100 s) in progress. Final demo review (Opus) found 4 credibility MUSTs (audit showing an
+  earlier approval, ranking label, PSR estimate above customer count, double-counted customers in a sortie
+  summary): fixes with D and B. Then: re-record the replay, rehearsal approval, Opus check against v0.3, screenshots.
+- VOICEOVER.md drafted against the new phase timings.
+
 ## Status (15:14)
 - **Milestones 0–4 done, ahead of plan.** The demo replay is recorded (`data/replay/demo_run.json`, a real live run
   with no fallbacks) and plays end to end in the UI in ~90 s, creating real TuringDB changes for both plans.
