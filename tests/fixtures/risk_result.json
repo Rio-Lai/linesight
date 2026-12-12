@@ -1,0 +1,465 @@
+{
+ "items": [
+  {
+   "id": "fx2",
+   "rank": 1,
+   "kind": "span",
+   "title": "Leominster - Bromyard 33 kV circuit 1 section 2 (c33:73:seg2)",
+   "sids": [
+    "c33:73:seg2"
+   ],
+   "score": 39.95,
+   "p_fail": 0.565,
+   "customers": 5000,
+   "psr_customers": 0,
+   "gbp": {
+    "gs": 57000,
+    "iis": 6300,
+    "total": 63300
+   },
+   "reasons": [
+    "p_fail 0.57",
+    "vegetation None",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx3",
+   "rank": 2,
+   "kind": "span",
+   "title": "Leominster - Bromyard 33 kV circuit 1 section 3 (c33:73:seg3)",
+   "sids": [
+    "c33:73:seg3"
+   ],
+   "score": 36.45,
+   "p_fail": 0.516,
+   "customers": 5000,
+   "psr_customers": 0,
+   "gbp": {
+    "gs": 57000,
+    "iis": 6300,
+    "total": 63300
+   },
+   "reasons": [
+    "p_fail 0.52",
+    "vegetation overdue",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx1",
+   "rank": 3,
+   "kind": "span",
+   "title": "Leominster - Bromyard 33 kV circuit 1 section 1 (c33:73:seg1)",
+   "sids": [
+    "c33:73:seg1"
+   ],
+   "score": 25.17,
+   "p_fail": 0.356,
+   "customers": 5000,
+   "psr_customers": 0,
+   "gbp": {
+    "gs": 57000,
+    "iis": 6300,
+    "total": 63300
+   },
+   "reasons": [
+    "p_fail 0.36",
+    "vegetation None",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx18",
+   "rank": 4,
+   "kind": "span",
+   "title": "Hereford North 11 kV Orchard Close section 5 (fdr:196:seg5)",
+   "sids": [
+    "fdr:196:seg5"
+   ],
+   "score": 24.51,
+   "p_fail": 0.547,
+   "customers": 2008,
+   "psr_customers": 280,
+   "gbp": {
+    "gs": 22891,
+    "iis": 2530,
+    "total": 25421
+   },
+   "reasons": [
+    "p_fail 0.55",
+    "vegetation None",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx8",
+   "rank": 5,
+   "kind": "span",
+   "title": "Bromyard 11 kV Hop Kiln section 5 (fdr:237:seg5)",
+   "sids": [
+    "fdr:237:seg5"
+   ],
+   "score": 22.19,
+   "p_fail": 0.701,
+   "customers": 1002,
+   "psr_customers": 420,
+   "gbp": {
+    "gs": 11423,
+    "iis": 1263,
+    "total": 12686
+   },
+   "reasons": [
+    "p_fail 0.70",
+    "vegetation overdue",
+    "1 tree faults"
+   ]
+  },
+  {
+   "id": "fx5",
+   "rank": 6,
+   "kind": "span",
+   "title": "Pershore 11 kV Bridge Street section 4 (fdr:309:seg4)",
+   "sids": [
+    "fdr:309:seg4"
+   ],
+   "score": 21.27,
+   "p_fail": 0.443,
+   "customers": 2306,
+   "psr_customers": 280,
+   "gbp": {
+    "gs": 26288,
+    "iis": 2906,
+    "total": 29194
+   },
+   "reasons": [
+    "p_fail 0.44",
+    "vegetation compliant",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx19",
+   "rank": 7,
+   "kind": "span",
+   "title": "Hereford East 11 kV Cider Mill section 4 (fdr:211:seg4)",
+   "sids": [
+    "fdr:211:seg4"
+   ],
+   "score": 20.64,
+   "p_fail": 0.393,
+   "customers": 2758,
+   "psr_customers": 420,
+   "gbp": {
+    "gs": 31441,
+    "iis": 3475,
+    "total": 34916
+   },
+   "reasons": [
+    "p_fail 0.39",
+    "vegetation None",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx7",
+   "rank": 8,
+   "kind": "span",
+   "title": "Pershore 11 kV School Lane section 4 (fdr:312:seg4)",
+   "sids": [
+    "fdr:312:seg4"
+   ],
+   "score": 19.57,
+   "p_fail": 0.319,
+   "customers": 3776,
+   "psr_customers": 420,
+   "gbp": {
+    "gs": 43046,
+    "iis": 4758,
+    "total": 47804
+   },
+   "reasons": [
+    "p_fail 0.32",
+    "vegetation None",
+    "1 tree faults"
+   ]
+  },
+  {
+   "id": "fx20",
+   "rank": 9,
+   "kind": "span",
+   "title": "Walham - Hereford 132 kV circuit 1 section 5 (c132:hereford:1:seg5)",
+   "sids": [
+    "c132:hereford:1:seg5"
+   ],
+   "score": 17.64,
+   "p_fail": 0.249,
+   "customers": 5000,
+   "psr_customers": 0,
+   "gbp": {
+    "gs": 57000,
+    "iis": 6300,
+    "total": 63300
+   },
+   "reasons": [
+    "p_fail 0.25",
+    "vegetation None",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx12",
+   "rank": 10,
+   "kind": "span",
+   "title": "Peterchurch 11 kV Pear Tree Lane section 5 (fdr:253:seg5)",
+   "sids": [
+    "fdr:253:seg5"
+   ],
+   "score": 17.12,
+   "p_fail": 0.533,
+   "customers": 1030,
+   "psr_customers": 140,
+   "gbp": {
+    "gs": 11742,
+    "iis": 1298,
+    "total": 13040
+   },
+   "reasons": [
+    "p_fail 0.53",
+    "vegetation overdue",
+    "1 tree faults"
+   ]
+  },
+  {
+   "id": "fx11",
+   "rank": 11,
+   "kind": "span",
+   "title": "Kingstone 11 kV Tannery Yard section 4 (fdr:251:seg4)",
+   "sids": [
+    "fdr:251:seg4"
+   ],
+   "score": 17.05,
+   "p_fail": 0.576,
+   "customers": 878,
+   "psr_customers": 210,
+   "gbp": {
+    "gs": 10009,
+    "iis": 1106,
+    "total": 11115
+   },
+   "reasons": [
+    "p_fail 0.58",
+    "vegetation overdue",
+    "2 tree faults"
+   ]
+  },
+  {
+   "id": "fx14",
+   "rank": 12,
+   "kind": "span",
+   "title": "Peterchurch 11 kV Barn Close section 2 (fdr:254:seg2)",
+   "sids": [
+    "fdr:254:seg2"
+   ],
+   "score": 15.37,
+   "p_fail": 0.665,
+   "customers": 534,
+   "psr_customers": 350,
+   "gbp": {
+    "gs": 6088,
+    "iis": 673,
+    "total": 6761
+   },
+   "reasons": [
+    "p_fail 0.67",
+    "vegetation overdue",
+    "2 tree faults"
+   ]
+  },
+  {
+   "id": "fx13",
+   "rank": 13,
+   "kind": "span",
+   "title": "Peterchurch 11 kV Barn Close section 1 (fdr:254:seg1)",
+   "sids": [
+    "fdr:254:seg1"
+   ],
+   "score": 14.62,
+   "p_fail": 0.632,
+   "customers": 534,
+   "psr_customers": 350,
+   "gbp": {
+    "gs": 6088,
+    "iis": 673,
+    "total": 6761
+   },
+   "reasons": [
+    "p_fail 0.63",
+    "vegetation overdue",
+    "1 tree faults"
+   ]
+  },
+  {
+   "id": "fx15",
+   "rank": 14,
+   "kind": "span",
+   "title": "Peterchurch 11 kV Barn Close section 7 (fdr:254:seg7)",
+   "sids": [
+    "fdr:254:seg7"
+   ],
+   "score": 13.96,
+   "p_fail": 0.604,
+   "customers": 534,
+   "psr_customers": 350,
+   "gbp": {
+    "gs": 6088,
+    "iis": 673,
+    "total": 6761
+   },
+   "reasons": [
+    "p_fail 0.60",
+    "vegetation overdue",
+    "2 tree faults"
+   ]
+  },
+  {
+   "id": "fx4",
+   "rank": 15,
+   "kind": "span",
+   "title": "Leominster - Bromyard 33 kV circuit 1 section 4 (c33:73:seg4)",
+   "sids": [
+    "c33:73:seg4"
+   ],
+   "score": 13.82,
+   "p_fail": 0.196,
+   "customers": 5000,
+   "psr_customers": 0,
+   "gbp": {
+    "gs": 57000,
+    "iis": 6300,
+    "total": 63300
+   },
+   "reasons": [
+    "p_fail 0.20",
+    "vegetation None",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx9",
+   "rank": 16,
+   "kind": "span",
+   "title": "Bromyard 11 kV Severn Way section 1 (fdr:238:seg1)",
+   "sids": [
+    "fdr:238:seg1"
+   ],
+   "score": 13.41,
+   "p_fail": 0.611,
+   "customers": 482,
+   "psr_customers": 490,
+   "gbp": {
+    "gs": 5495,
+    "iis": 607,
+    "total": 6102
+   },
+   "reasons": [
+    "p_fail 0.61",
+    "vegetation overdue",
+    "1 tree faults"
+   ]
+  },
+  {
+   "id": "fx16",
+   "rank": 17,
+   "kind": "span",
+   "title": "Newent 11 kV Kingsway section 4 (fdr:103:seg4)",
+   "sids": [
+    "fdr:103:seg4"
+   ],
+   "score": 11.96,
+   "p_fail": 0.339,
+   "customers": 1245,
+   "psr_customers": 210,
+   "gbp": {
+    "gs": 14193,
+    "iis": 1569,
+    "total": 15762
+   },
+   "reasons": [
+    "p_fail 0.34",
+    "vegetation compliant",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx10",
+   "rank": 18,
+   "kind": "span",
+   "title": "Weobley 11 kV Church Lane section 1 (fdr:246:seg1)",
+   "sids": [
+    "fdr:246:seg1"
+   ],
+   "score": 11.6,
+   "p_fail": 0.669,
+   "customers": 300,
+   "psr_customers": 140,
+   "gbp": {
+    "gs": 3420,
+    "iis": 378,
+    "total": 3798
+   },
+   "reasons": [
+    "p_fail 0.67",
+    "vegetation overdue",
+    "6 tree faults"
+   ]
+  },
+  {
+   "id": "fx6",
+   "rank": 19,
+   "kind": "span",
+   "title": "Pershore 11 kV School Lane section 2 (fdr:312:seg2)",
+   "sids": [
+    "fdr:312:seg2"
+   ],
+   "score": 11.18,
+   "p_fail": 0.182,
+   "customers": 3776,
+   "psr_customers": 420,
+   "gbp": {
+    "gs": 43046,
+    "iis": 4758,
+    "total": 47804
+   },
+   "reasons": [
+    "p_fail 0.18",
+    "vegetation compliant",
+    "0 tree faults"
+   ]
+  },
+  {
+   "id": "fx17",
+   "rank": 20,
+   "kind": "span",
+   "title": "Chipping Campden 11 kV Barn Close section 4 (fdr:161:seg4)",
+   "sids": [
+    "fdr:161:seg4"
+   ],
+   "score": 9.32,
+   "p_fail": 0.41,
+   "customers": 518,
+   "psr_customers": 140,
+   "gbp": {
+    "gs": 5905,
+    "iis": 653,
+    "total": 6558
+   },
+   "reasons": [
+    "p_fail 0.41",
+    "vegetation compliant",
+    "0 tree faults"
+   ]
+  }
+ ],
+ "narrative": "Fixture built from real graph spans; not Risk output."
+}

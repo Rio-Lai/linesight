@@ -1,0 +1,239 @@
+// Side panels: Risk list (left), Agents feed / Plans / Audit (right), eval modal.
+import { createTabPanel, esc, toast } from "../kit/ui.js";
+import * as api from "./api.js";
+
+export const AGENTS = ["watch", "risk", "mission", "restore", "dispatch"];
+/** Drop a repeated lead-in from "A section 7, A 11 kV School Lane" style titles. */
+export function tidy(title = "") {
+  const parts = String(title).split(", ");
+  if (parts.length === 2) {
+    const a = parts[0].split(" "), b = parts[1].split(" ");
+    let k = 0;
+    while (k < a.length && k < b.length && a[k] === b[k]) k++;
+    if (k >= 2) return `${parts[0]}, ${b.slice(k).join(" ")}`.replace(/, $/, "");
+  }
+  return title;
+}
+export function normMetrics(m = {}) {
+  const r1 = m.customers_restored_1h;
+  return { customers_off: m.customers_off, restored: r1 ?? m.customers_restored_3h, restLabel: r1 != null ? "restored in 1 h" : "restored in 3 h",
+    psr: m.psr_protected ?? m.psr_protected_est, cml: m.cml_expected, gbp: m.gbp_expected, sorties: m.sorties, work_orders: m.work_orders, generators: m.generators };
+}
+export const ROWS = [["customers_off", "Customers off", -1], ["restored", "Restored in time", 1], ["psr", "PSR protected (est.)", 1], ["cml", "Expected CML (min)", -1], ["gbp", "Expected cost", -1]];
+/** metric key -> index of the winning variant (absent when tied or missing) */
+export function winners(variants) {
+  const out = {};
+  if (variants.length < 2) return out;
+  for (const [k, , dir] of ROWS) {
+    const vals = variants.map((v) => normMetrics(v.metrics)[k]);
+    if (vals.some((x) => x == null) || new Set(vals).size < 2) continue;
+    out[k] = vals.indexOf(dir > 0 ? Math.max(...vals) : Math.min(...vals));
+  }
+  return out;
+}
+export const approvalLine = (a) => `Merged into main · TuringDB commit ${esc(String(a.commit ?? "").slice(0, 12) || "n/a")} · approved by ${esc(a.approved_by ?? "")}`;
+
+const KIND_LABEL = { span: "Span", circuit_n1: "Circuit N-1", primary_asset: "Primary asset" };
+export const gbp = (v) => {
+  v = Number(v) || 0;
+  return v >= 1e6 ? `£${(v / 1e6).toFixed(2)}m` : `£${Math.round(v).toLocaleString("en-GB")}`;
+};
+export const num = (v) => (v == null ? "n/a" : Number(v).toLocaleString("en-GB", { maximumFractionDigits: 1 }));
+const hhmm = (t) => { const m = 180 + Math.round((Math.max(0, Math.min(90, t)) / 90) * 720); return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+
+// ------------------------------------------------------------------ risk
+export function createRiskPanel(parent, { onSelect }) {
+  const panel = createTabPanel(parent, "left", [{ id: "risk", label: "Risk · what matters" }]);
+  const pane = panel.pane("risk");
+  pane.innerHTML = `<div class="rk-sum"><span class="gk-k">Ranked by £ exposure</span><span class="rk-n"></span></div><div class="rk-act" hidden></div><div class="rk-empty">Press <b>Run storm</b>. Risk ranks the spans, circuits and primaries that matter most, with the graph path that justifies each.</div><ol class="rk-list"></ol>`;
+  const actBox = pane.querySelector(".rk-act"), list = pane.querySelector(".rk-list"), empty = pane.querySelector(".rk-empty"), count = pane.querySelector(".rk-n");
+  let items = [], sel = null, maxScore = 1;
+
+  function render() {
+    items.sort((a, b) => a.rank - b.rank);
+    maxScore = Math.max(1, ...items.map((i) => i.gbp?.total ?? i.score ?? 0));
+    empty.hidden = items.length > 0;
+    count.textContent = items.length ? `${items.length} items` : "";
+    const act = items.filter((i) => i.act_now);
+    actBox.hidden = !act.length;
+    actBox.innerHTML = act.map((i) => `<button class="rk-actrow" data-id="${esc(i.id)}"><span class="rk-actb">Act now</span><b>${esc(tidy(i.title))}</b><span>${esc(i.action ?? "")}</span></button>`).join("");
+    list.innerHTML = items.map((it) => {
+      const tot = it.gbp?.total ?? 0;
+      return `<li><button class="rk-card${it.id === sel ? " on" : ""}${it._new ? " new" : ""}" data-id="${esc(it.id)}">
+        <span class="rk-rank">${it.rank}</span>
+        <span class="rk-body">
+          ${it.act_now ? '<span class="rk-actb">Act now</span>' : ""}<span class="rk-kick">${esc(KIND_LABEL[it.kind] ?? it.kind)}${it.p_fail != null ? ` · p(fail) ${Math.round(it.p_fail * 100)}%` : ""}</span>
+          <span class="rk-title">${esc(tidy(it.title))}</span>
+          <span class="rk-money">${gbp(tot)}<small>exposure</small></span>
+          <span class="rk-bar"><i style="width:${Math.max(3, (tot / maxScore) * 100)}%"></i></span>
+          <span class="rk-meta"><b>${num(it.customers)}</b> customers <span class="dot">·</span> <b class="psr">${num(it.psr_customers_est ?? it.psr_customers)}</b> PSR (est.)</span>
+          ${(it.flags ?? []).length ? `<span class="rk-flags">${it.flags.map((f) => `<i>${esc(String(f).replace(/_/g, " "))}</i>`).join("")}</span>` : ""}<span class="rk-why">${esc((it.reasons ?? [])[0] ?? "")}</span>
+        </span></button></li>`;
+    }).join("");
+    for (const it of items) it._new = false;
+  }
+  const pick = (e) => {
+    const b = e.target.closest(".rk-card, .rk-actrow");
+    if (b) select(b.dataset.id, true);
+  };
+  list.addEventListener("click", pick);
+  actBox.addEventListener("click", pick);
+  function select(id, user) {
+    sel = id;
+    render();
+    const it = items.find((i) => i.id === id);
+    if (it) onSelect?.(it, user);
+  }
+  return {
+    add(it) { it = { ...it, _new: true }; const k = items.findIndex((x) => x.id === it.id); k >= 0 ? (items[k] = it) : items.push(it); render(); },
+    setAll(arr) { items = arr.map((a) => ({ ...a })); render(); },
+    select, items: () => items, selected: () => sel,
+    reset() { items = []; sel = null; render(); },
+  };
+}
+
+// ------------------------------------------------------------------ right panel
+export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
+  const variants = [];
+  let panel = null;
+  panel = createTabPanel(parent, "right", [
+    { id: "agents", label: "Agents" }, { id: "plans", label: "Plans" }, { id: "audit", label: "Audit" },
+  ], (id) => {
+    if (id === "audit") onOpenAudit?.();
+  });
+  const restoreBy = {}, dispatchBy = {};
+  let approval = null;
+
+  // ---- agents ----
+  const ap = panel.pane("agents");
+  ap.innerHTML = `<div class="ag-chips">${AGENTS.map((a) => `<div class="ag-chip a-${a} idle" data-a="${a}" title=""><i></i><b>${a}</b><span>idle</span></div>`).join("")}</div>
+    <div class="ag-empty">Agents report here as they work. Each line is one step: what the agent did, and in grey, why.</div><ol class="ag-feed"></ol>`;
+  const feed = ap.querySelector(".ag-feed"), feedEmpty = ap.querySelector(".ag-empty");
+  const chip = (a) => ap.querySelector(`.ag-chip[data-a="${a}"]`);
+
+  // ---- plans ----
+  const pp = panel.pane("plans");
+  pp.innerHTML = `<div class="pl-empty">Two plan variants arrive here for approval once Restore and Dispatch have finished.</div><div class="pl-grid"></div>`;
+  const grid = pp.querySelector(".pl-grid"), plEmpty = pp.querySelector(".pl-empty");
+
+  // ---- audit ----
+  const up = panel.pane("audit");
+  up.innerHTML = `<div class="au-head"><span class="gk-k">Audit trail</span><button class="gk-btn quiet au-refresh">Refresh</button></div><div class="au-list"><p class="au-empty">Nothing recorded yet.</p></div>`;
+  up.querySelector(".au-refresh").addEventListener("click", () => onOpenAudit?.());
+
+  function renderPlans() {
+    plEmpty.hidden = variants.length > 0;
+    onPlans?.(variants, approval);
+    const best = winners(variants);
+    const open = new Set([...grid.querySelectorAll("details[open]")].map((d) => d.dataset.k));
+    grid.innerHTML = variants.map((v, i) => {
+      const m = normMetrics(v.metrics), merged = approval?.variant_id === v.id, gone = approval && !merged;
+      const M = (k, label, f = num) => `<div class="pl-m${best[k] === i ? " best" : ""}"><span class="v">${f(m[k])}</span><span class="l">${label}</span></div>`;
+      const rs = (restoreBy[v.id] ?? []).map((p) => `<li><b>${esc(p.damaged_sid)}</b> via ${esc(p.feeder_name ?? p.feeder_sid)}: restores ${num(p.customers_restored)} of ${num(p.customers)} (residual ${num(p.residual_customers)}, ${num(p.psr_residual)} PSR est.)<ol>${(p.steps ?? []).map((s) => `<li class="${s.ok === false ? "bad" : ""}">${s.seq}. ${esc(s.action)} ${esc(s.nop ?? "")} → ${esc(s.to_feeder ?? "")} <span class="mu">headroom ${num(s.headroom_mw)} MW, load ${num(s.load_mw)} MW ${s.ok === false ? "· FAILS" : "· ok"}</span></li>`).join("")}</ol></li>`).join("");
+      const wo = (dispatchBy[v.id] ?? []).map((w) => `<li><b>${esc(w.code)}</b> ${esc(w.kind)} · ${esc(w.priority ?? "")} · ${esc(w.crew?.name ?? "")} from ${esc(w.depot?.name ?? "")} · ETA ${num(w.eta_min)} min${w.generator ? ` · <span class="gen">generator ${esc(w.generator.name)}</span>` : ""}${(w.parts ?? []).length ? `<br><span class="mu">Parts: ${w.parts.map((p) => `${esc(p.name)} ×${p.qty}${p.stock != null && p.stock < p.qty ? ` (stock ${p.stock}, lead ${p.lead_time_weeks ?? "?"} wk)` : ""}`).join(", ")}</span>` : ""}${w.reason ? `<br><span class="mu">${esc(w.reason)}</span>` : ""}</li>`).join("");
+      return `<article class="pl-card${merged ? " merged" : ""}${gone ? " gone" : ""}" data-id="${esc(v.id)}">
+        <div class="pl-top"><span class="gk-k">Variant ${i + 1}</span>${merged ? '<span class="gk-tag ok">Merged</span>' : gone ? '<span class="gk-tag">Discarded</span>' : '<span class="gk-tag scan">Proposed</span>'}</div>
+        <h3>${esc(v.name)}</h3><p class="pl-obj">${esc(v.objective ?? "")}</p>
+        <div class="pl-money ${best.gbp === i ? "best" : ""}"><span class="v">${gbp(m.gbp)}</span><span class="l">expected cost</span></div>
+        <div class="pl-metrics">${M("customers_off", "customers off")}${M("restored", m.restLabel)}${M("psr", "PSR protected (est.)")}${M("cml", "expected CML (min)")}</div>
+        <div class="pl-small">${num(m.sorties)} sorties · ${num(m.work_orders)} work orders · ${num(m.generators)} generators</div>
+        <div class="pl-change">TuringDB change <code>${esc(v.change_id ?? "pending")}</code></div>
+        ${approval ? (merged ? `<div class="pl-done">${approvalLine(approval)}</div>` : `<div class="pl-done mu">Discarded (change deleted)</div>`)
+          : `<button class="sd-approve" data-id="${esc(v.id)}">Approve</button>`}
+        <details data-k="${esc(v.id)}:r" ${open.has(v.id + ":r") ? "open" : ""}><summary>Restore steps ${restoreBy[v.id] ? `(${restoreBy[v.id].length})` : ""}</summary><ul class="pl-steps">${rs || '<li class="mu">None yet.</li>'}</ul></details>
+        <details data-k="${esc(v.id)}:w" ${open.has(v.id + ":w") ? "open" : ""}><summary>Work orders ${dispatchBy[v.id] ? `(${dispatchBy[v.id].length})` : ""}</summary><ul class="pl-steps">${wo || '<li class="mu">None yet.</li>'}</ul></details>
+      </article>`;
+    }).join("");
+  }
+  grid.addEventListener("click", async (e) => {
+    const b = e.target.closest(".sd-approve");
+    if (!b) return;
+    b.disabled = true; b.textContent = "Approving…";
+    try { await onApprove(b.dataset.id); } catch (err) { b.disabled = false; b.textContent = "Approve"; toast("Approve failed: " + err.message); }
+  });
+
+  let lastKey = "";
+  feed.addEventListener("click", (e) => {
+    const b = e.target.closest(".cy-chip");
+    if (!b) return;
+    const pre = b.nextElementSibling;
+    pre.hidden = !pre.hidden;
+    b.setAttribute("aria-expanded", String(!pre.hidden));
+  });
+  function addFeed(ev) {
+    const key = ev.agent + "|" + ev.text;
+    if (key === lastKey) return;
+    lastKey = key;
+    feedEmpty.hidden = true;
+    const li = document.createElement("li");
+    const k = ev.kind ?? "thought";
+    li.className = `ag-row k-${k}`;
+    li.innerHTML = `<span class="ag-badge a-${esc(ev.agent)}">${esc(ev.agent)}</span><div><p class="tx">${k === "tool_call" ? `` : ""}${k === "fallback" ? '<span class="fb">fallback</span> ' : ""}${esc(pretty(ev))}</p>${ev.why ? `<p class="why">${esc(ev.why)}</p>` : ""}${ev.cypher ? `<button class="cy-chip" aria-expanded="false">Cypher</button><pre class="cy" hidden>${esc(ev.cypher)}</pre>` : ""}</div><time>${ev._at ?? ""}</time>`;
+    feed.prepend(li);
+    while (feed.children.length > 240) feed.lastChild.remove();
+  }
+
+  return {
+    panel,
+    showTab: (id) => panel.show(id),
+    status(ev) {
+      const c = chip(ev.agent);
+      if (!c) return;
+      c.className = `ag-chip a-${ev.agent} ${ev.state}`;
+      c.querySelector("span").textContent = ev.state === "tool" ? "using tool" : ev.state;
+      c.title = ev.text ?? "";
+    },
+    log: addFeed,
+    addVariant(v) {
+      const k = variants.findIndex((x) => x.id === v.id);
+      k >= 0 ? (variants[k] = v) : variants.push(v);
+      renderPlans();
+    },
+    setRestore(ev) { restoreBy[ev.variant] = ev.plans ?? []; renderPlans(); },
+    setDispatch(ev) { dispatchBy[ev.variant] = ev.work_orders ?? []; renderPlans(); },
+    setApproval(a) { approval = a; renderPlans(); },
+    getApproval: () => approval,
+    variantCount: () => variants.length,
+    setAudit(rows) {
+      const box = up.querySelector(".au-list");
+      if (!rows.length) { box.innerHTML = '<p class="au-empty">Nothing recorded yet.</p>'; return; }
+      box.innerHTML = rows.map((r) => {
+        const st = r.review_status ?? r.status ?? "";
+        const when = r.at ?? r.ts ?? r.time ?? "";
+        return `<div class="au-row"><div class="au-top"><span class="ag-badge a-${esc(r.agent ?? "controller")}">${esc(r.agent ?? "controller")}</span><span class="au-act">${esc(r.action ?? r.kind ?? "")}</span><span class="gk-tag ${/approv|accept|merg/i.test(st) ? "ok" : ""}">${esc(String(st).replace(/_/g, " "))}</span></div>
+          ${r.why ? `<p class="why">${esc(r.why)}</p>` : ""}
+          <p class="au-meta">${r.approved_by ? `Approved by <b>${esc(r.approved_by)}</b> · ` : ""}${r.change_id ? `change <code>${esc(r.change_id)}</code>` : ""}${r.commit ? ` · commit <code>${esc(String(r.commit).slice(0, 12))}</code>` : ""}${when ? ` · ${esc(String(when).slice(0, 19).replace("T", " "))}` : ""}</p></div>`;
+      }).join("");
+    },
+    reset() {
+      feed.innerHTML = ""; feedEmpty.hidden = false; lastKey = "";
+      variants.length = 0; approval = null;
+      for (const k in restoreBy) delete restoreBy[k];
+      for (const k in dispatchBy) delete dispatchBy[k];
+      for (const a of AGENTS) this.status({ agent: a, state: "idle", text: "" });
+      renderPlans(); panel.show("agents");
+    },
+  };
+}
+
+// ------------------------------------------------------------------ eval modal
+export function showEval(modal, report) {
+  const list = report.scenarios ?? report.results ?? report.items ?? [];
+  const ok = (s) => !!(s.passed ?? s.ok ?? s.found ?? s.success);
+  const score = report.score ?? list.filter(ok).length;
+  const total = report.total ?? report.max ?? (list.length || 4);
+  const ev = (s) => {
+    const e = s.evidence ?? s.detail ?? s.details ?? "";
+    return Array.isArray(e) ? e : typeof e === "object" ? Object.entries(e).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`) : [e];
+  };
+  modal.innerHTML = `<div class="md-card" role="dialog" aria-label="Evaluation"><button class="md-x" aria-label="Close">×</button>
+    <p class="gk-k">Evaluation · hidden scenarios found unaided</p>
+    <div class="md-score"><b>${esc(score)}</b><span>/ ${esc(total)}</span></div>
+    <ul class="md-list">${list.map((s) => `<li class="${ok(s) ? "ok" : "no"}"><div class="md-h"><span class="md-tick">${ok(s) ? "✓" : "✗"}</span><b>${esc(s.name ?? s.title ?? s.id ?? "Scenario")}</b></div>${ev(s).filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join("")}</li>`).join("") || "<li>No scenarios in the report.</li>"}</ul>
+    ${report.note ? `<p class="mu">${esc(report.note)}</p>` : ""}</div>`;
+  modal.hidden = false;
+  const close = () => (modal.hidden = true);
+  modal.querySelector(".md-x").onclick = close;
+  modal.onclick = (e) => { if (e.target === modal) close(); };
+}
+export { hhmm };

@@ -44,3 +44,21 @@ finished early, and the Mission/Restore/Dispatch maths depends only on the contr
 agent. Split by file ownership in one working tree (A: data, storm, risk, agent loop; B: API, events, replay,
 write-back, real-network layer; C: web UI; D: mission, restore, dispatch). The lead wrote config/db/geo first so all
 four code against the same real interfaces. Only the lead commits, after review.
+
+**D11 (14:35) Risk ranks by expected £ in this storm; known defects in alarm are flagged "act now" separately.**
+The first scoring pass counted any primary with both circuits in the storm's path as N-1 compromised, which filled the
+top 20. Fixed with a joint probability (both circuits must fail) and a restorability factor (radial feeders, back-feed
+partners without headroom). The result is honest: a primary whose second circuit is in good condition ranks mid-list
+even if its other circuit has an alarmed cable, because the storm is unlikely to take both. We did not bend the
+ranking to promote a known story. Instead every item carries generic `flags` (alarm, hi5, single_circuit, radial)
+and `act_now` with a concrete action, because a defect in alarm is urgent whatever the weather does.
+
+**D12 (14:35) Both plan variants inspect the same spans and therefore find the same damage.** Damage is physical
+reality and must not depend on which plan the controller picks. Variants differ only in sortie order (time to find),
+restore priority and contested headroom, and generator allocation. This makes the side-by-side comparison fair.
+
+**D13 (14:42) Product name: "Linesight by RealityUAV", an agent control room for power-network operations.**
+(Controller's instruction.) "Storm Severn" is only today's demo scenario. User-facing text (page title, header, README,
+PLAN.md) uses the product name; "Storm" stays only where it means the scenario. The code identifiers (`storm_desk`
+package, repo name) stay as they are: renaming them mid-build risks breaking imports for no visible gain.
+Applied at the next integration point so the builders aren't interrupted.

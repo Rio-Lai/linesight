@@ -1,0 +1,236 @@
+// Storm Desk: wires the map, layers, panels and the SSE event stream together.
+import { createMap } from "../kit/map.js";
+import { initTheme, setTheme } from "../kit/theme.js";
+import { toast } from "../kit/ui.js";
+import * as api from "./api.js";
+import { indexNetwork, createNetLayer } from "./netlayer.js";
+import { createStorm } from "./storm.js";
+import { createBeacons, createPathLayer, createFx } from "./highlight.js";
+import { createDrones } from "./drones.js";
+import { createDirector, HOME_VIEW } from "./director.js";
+import { createCompare } from "./compare.js";
+import { createOps } from "./ops.js";
+import { createGraphView } from "./graphview.js";
+import { createRiskPanel, createRightPanel, showEval, hhmm } from "./panels.js";
+import { createRealnet } from "./realnet.js";
+import { createTimeBar } from "./timebar.js";
+
+const $ = (s) => document.querySelector(s);
+const q = new URLSearchParams(location.search);
+const SPEED = Number(q.get("speed") ?? 1) || 1;
+
+initTheme($("#themeBtn"));
+try { if (!localStorage.getItem("gridops-kit-theme")) setTheme("dark", false); } catch { setTheme("dark", false); }
+
+// ---------------------------------------------------------------- network (wait for the server if needed)
+const overlay = $("#loading");
+async function loadNetwork() {
+  for (let i = 0; ; i++) {
+    try {
+      const n = await api.getNetwork();
+      if (n?.segments?.length) return n;
+    } catch (e) { overlay.querySelector("small").textContent = String(e.message ?? e).slice(0, 120); }
+    overlay.hidden = false;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+const net = await loadNetwork();
+overlay.hidden = true;
+const idx = indexNetwork(net);
+if (api.MOCK) (await import("./mock.js")).setNetwork(net, idx);
+
+// ---------------------------------------------------------------- map and layers
+const map = createMap($("#stage"), { extent: 6500, basemap: "plain", view: HOME_VIEW });
+// the kit only sets LineMaterial.resolution on resize, so lines added later would draw enormous: set it on creation
+{
+  const orig = map.addLine, el = map.renderer.domElement;
+  map.addLine = (...args) => { const l = orig(...args); l.material.resolution.set(el.clientWidth, el.clientHeight); return l; };
+}
+const clock = { t: 0, running: false };
+const netLayer = createNetLayer(map, net, idx);
+const storm = createStorm(map, clock);
+const fx = createFx(map);
+const beacons = createBeacons(map, idx);
+const pathLayer = createPathLayer(map, idx);
+const drones = createDrones(map, idx, clock, fx);
+const ops = createOps(map, idx, clock, fx);
+const timebar = createTimeBar($("#tb"), (on) => director.setFollow(on));
+const director = createDirector(map, (on) => timebar.setFollow(on));
+const graph = createGraphView($("#gv"));
+graph.onHide = () => { pathLayer.hide(); netLayer.setDim(false); };
+
+// ---------------------------------------------------------------- panels
+const approve = async (id) => {
+  const r = await api.approvePlan(id);
+  api.emit({ type: "approval.done", variant_id: id, approved_by: "Duty control engineer", ...r, t: clock.t, _rest: true });
+};
+const compare = createCompare($("#sheet"), $("#pill"), { onApprove: approve });
+const risk = createRiskPanel(document.body, { onSelect });
+const right = createRightPanel(document.body, {
+  onApprove: approve,
+  onOpenAudit: refreshAudit,
+  onPlans: (vs, ap) => compare.update(vs, ap),
+});
+async function refreshAudit() {
+  try { const r = await api.getAudit(); right.setAudit(Array.isArray(r) ? r : r.items ?? r.audit ?? r.actions ?? []); } catch (e) { console.warn("audit", e); }
+}
+const realnet = createRealnet(map, $("#realCard"), api.getRealnet);
+
+function itemPoints(item) {
+  const pts = (item.sids ?? []).map((s) => idx.resolve(s)).filter(Boolean);
+  const path = pathLayer.points();
+  return path.length > 1 ? path : pts;
+}
+function onSelect(item, user) {
+  beacons.select(item.id);
+  pathLayer.show(item);
+  graph.show(item);
+  netLayer.setDim(true);
+  const pts = itemPoints(item);
+  if (pts.length) director.risk(pts, !!user);
+  if (user) director.setFollow(director.follow); // keep toggle state as is
+}
+
+// ---------------------------------------------------------------- events
+api.on("*", (ev) => { if (typeof ev.t === "number" && ev.t > clock.t + 0.4 && ev.t < 400) clock.t = ev.t; });
+
+api.on("run.started", (ev) => {
+  resetAll();
+  clock.t = 0; clock.running = true;
+  setRunning(true);
+  $("#scenName").title = ev.storm ? `${ev.storm.start_iso} to ${ev.storm.end_iso}` : "";
+  director.overview();
+});
+api.on("storm.track", (ev) => { storm.setTrack(ev.track); director.storm(storm.state); });
+api.on("agent.status", (ev) => { right.status(ev); timebar.pip(ev.agent, ev.state === "done" ? "done" : ev.state === "idle" ? "" : "on"); });
+api.on("agent.log", (ev) => right.log({ ...ev, _at: hhmm(clock.t) }));
+api.on("watch.result", (ev) => netLayer.setHits(ev.segments ?? []));
+api.on("risk.item", (ev) => {
+  const it = ev.item;
+  risk.add(it);
+  beacons.add(it);
+  if (!risk.selected() && it.rank === 1) risk.select(it.id, false);
+});
+let tourTimer = null, missionSeen = false;
+function tour(items) {
+  const q = [], seen = new Set();
+  for (const i of [...items.filter((x) => x.act_now), ...items.slice(0, 3)]) if (!seen.has(i.id) && q.length < 5) { seen.add(i.id); q.push(i); }
+  let k = 0;
+  const step = () => {
+    if (!director.follow || missionSeen || k >= q.length) return;
+    risk.select(q[k++].id, false);
+    tourTimer = setTimeout(step, 4500);
+  };
+  clearTimeout(tourTimer);
+  step();
+}
+api.on("risk.done", (ev) => {
+  const items = ev.items ?? [];
+  if (items.length) { risk.setAll(items); items.forEach((i) => beacons.add(i)); tour(items); }
+});
+let missionVariant = null;
+api.on("mission.plan", (ev) => {
+  if (missionVariant && ev.variant && ev.variant !== missionVariant) return; // one set of sorties on the map
+  missionVariant = ev.variant ?? "x";
+  missionSeen = true; clearTimeout(tourTimer);
+  drones.onMission(ev);
+  setTimeout(() => director.drones(drones.bounds()), 600);
+});
+api.on("drone.finding", (ev) => {
+  if (missionVariant && ev.variant && ev.variant !== missionVariant) return;
+  const p = drones.onFinding(ev);
+  if (p && ev.severity === "high") director.point(p, 2600);
+});
+let opsR = null, opsD = null;
+api.on("restore.plan", (ev) => { right.setRestore(ev); opsR ??= ev.variant ?? "x"; if ((ev.variant ?? "x") === opsR) ops.onRestore(ev); });
+api.on("dispatch.plan", (ev) => { right.setDispatch(ev); opsD ??= ev.variant ?? "x"; if ((ev.variant ?? "x") === opsD) ops.onDispatch(ev); });
+api.on("plan.variant", (ev) => {
+  const first = right.variantCount() === 0;
+  right.addVariant(ev.variant);
+  if (first) { right.showTab("plans"); toast("Plan variants ready for approval"); }
+  director.overview();
+});
+api.on("approval.done", (ev) => {
+  right.setApproval(ev);
+  const b = $("#banner");
+  b.textContent = `Merged into main · TuringDB commit ${String(ev.commit ?? "").slice(0, 12) || "n/a"} · approved by ${ev.approved_by ?? "Duty control engineer"}`;
+  b.hidden = false; b.onclick = () => (b.hidden = true);
+  director.overview();
+  timebar.pip("controller", "done");
+  toast(`Approved: change ${ev.change_id ?? ""} merged${ev.commit ? " (commit " + String(ev.commit).slice(0, 8) + ")" : ""}`);
+  refreshAudit();
+});
+api.on("run.done", () => { setRunning(false); refreshAudit(); if (right.variantCount() === 1) compare.open(); });
+let nq = 0;
+api.on("agent.log", (ev) => { if (ev.cypher) $("#qn").textContent = ++nq; });
+
+function resetAll() {
+  opsR = opsD = null; missionSeen = false; clearTimeout(tourTimer); nq = 0; $("#qn").textContent = "0";
+  ops.reset(); compare.reset(); $("#banner").hidden = true; netLayer.setDim(false);
+  missionVariant = null;
+  netLayer.reset(); storm.reset(); beacons.reset(); drones.reset(); pathLayer.hide(); graph.hide();
+  risk.reset(); right.reset(); timebar.reset();
+}
+
+// ---------------------------------------------------------------- header
+let mode = "replay";
+const runBtn = $("#runBtn");
+function setRunning(on) {
+  runBtn.disabled = on;
+  runBtn.textContent = on ? "Storm running…" : "Run storm";
+  document.querySelectorAll("#modeSeg button").forEach((b) => (b.disabled = on));
+}
+document.querySelectorAll("#modeSeg button").forEach((b) => b.addEventListener("click", () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll("#modeSeg button").forEach((x) => x.classList.toggle("on", x === b));
+}));
+runBtn.addEventListener("click", async () => {
+  setRunning(true);
+  try { await api.startRun(mode, { speed: SPEED, onError: (m) => { toast(m); setRunning(false); } }); }
+  catch (e) { toast("Could not start: " + e.message); setRunning(false); }
+});
+$("#evalBtn").addEventListener("click", async (e) => {
+  const b = e.currentTarget; b.disabled = true; b.textContent = "Scoring…";
+  try { showEval($("#modal"), await api.runEval()); } catch (err) { toast("Eval failed: " + err.message); }
+  b.disabled = false; b.textContent = "Eval";
+});
+$("#realBtn").addEventListener("click", (e) => {
+  const on = e.currentTarget.getAttribute("aria-pressed") !== "true";
+  e.currentTarget.setAttribute("aria-pressed", String(on));
+  e.currentTarget.classList.toggle("on", on);
+  realnet.set(on);
+});
+addEventListener("keydown", (e) => { if (e.key === "Escape") $("#modal").hidden = true; });
+for (const [id, cls, side] of [["#foldL", "lp-off", "l"], ["#foldR", "rp-off", "r"]]) {
+  $(id).addEventListener("click", () => {
+    const off = document.documentElement.classList.toggle(cls);
+    $(id).textContent = (side === "l") === off ? "›" : "‹";
+    if (side === "r") $(id).textContent = off ? "‹" : "›";
+    if (side === "l") $(id).textContent = off ? "›" : "‹";
+  });
+}
+
+// ---------------------------------------------------------------- frame loop
+let gustShown = 0;
+map.onFrame((dt, now) => {
+  if (clock.running) clock.t += dt * SPEED;
+  storm.update(clock.t, dt);
+  netLayer.update(clock.t);
+  beacons.update(dt, now);
+  fx.update(dt);
+  pathLayer.update(dt);
+  drones.update(dt);
+  ops.update();
+  graph.setAuto(drones.flying());
+  director.update(dt);
+  gustShown += (storm.state.gust - gustShown) * Math.min(1, dt * 3);
+  timebar.update(clock.t, storm.state.active ? gustShown : 0);
+  const d = map.view.dist;
+  netLayer.setFar(d > 9000);
+  netLayer.setVeryFar(d > 30000);
+});
+
+window.__sd = { map, clock, api, net, idx, storm, drones, director, risk, right, resetAll };
+$("#ready").dataset.ready = "1";
+if (q.has("autorun")) setTimeout(() => runBtn.click(), 600);
+if (q.has("debug")) setInterval(() => console.log("DBG", JSON.stringify({ t: +clock.t.toFixed(1), v: [map.view.target.x, map.view.target.z, map.view.dist, map.view.az, map.view.el].map((n) => Math.round(n * 100) / 100), storm: storm.state, mode: director.mode })), 1500);

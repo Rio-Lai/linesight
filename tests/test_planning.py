@@ -1,0 +1,212 @@
+"""Planning tests. Need TuringDB on localhost:6666 (read-only) and tests/fixtures/risk_result.json."""
+import json
+from pathlib import Path
+
+import pytest
+
+from storm_desk import config, planning as P
+
+RR = json.loads((Path(__file__).parent / "fixtures" / "risk_result.json").read_text())
+VARIANTS = [v["id"] for v in config.VARIANTS]
+
+
+@pytest.fixture(scope="module")
+def chains():
+    return {v: P.plan_all(RR, v) for v in VARIANTS}
+
+
+def test_hubs():
+    hubs = P.candidate_hubs()
+    assert sum(h["kind"] == "depot" for h in hubs) == 8 and sum(h["kind"] == "substation" for h in hubs) >= 70
+
+
+@pytest.mark.parametrize("v", VARIANTS)
+def test_energy_budget_and_sortie_count(chains, v):
+    m = chains[v]["mission"]
+    a = config.AIRCRAFT
+    assert 3 <= len(m["sorties"]) <= 8
+    assert m["aircraft"]["placeholder"] is True
+    for s in m["sorties"]:
+        assert s["energy_wh"] <= a["usable_wh"] * (1 - a["reserve_frac"]) + 1e-6
+        assert s["share_of_usable"] <= 1 - a["reserve_frac"] + 1e-6
+        assert s["waypoints"] and all({"lat", "lon", "sid"} <= set(w) for w in s["waypoints"])
+        # recompute independently with the tool
+        hub = next(h for h in m["hubs"] if h["id"] == s["hub_id"])
+        assert P.check_sortie(hub["id"], [w["sid"] for w in s["waypoints"]])["feasible"]
+
+
+@pytest.mark.parametrize("v", VARIANTS)
+def test_sensors_have_reasons(chains, v):
+    m = chains[v]["mission"]
+    for s in m["sorties"]:
+        by = {}
+        for x in s["sensors"]:
+            assert x["reason"] and x["sensor"] in {"uv_corona", "lidar", "rgb_zoom", "thermal"}
+            by.setdefault(x["sid"], []).append(x["sensor"])
+        assert set(by) == {w["sid"] for w in s["waypoints"]}
+    kinds = {x["sensor"] for s in m["sorties"] for x in s["sensors"]}
+    assert "lidar" in kinds and ("rgb_zoom" in kinds)
+
+
+def test_uv_on_132kv_and_cable_to_ground():
+    assert P.sensors_for({"voltage": "132kV", "type": "ohl"})[0]["sensor"] == "uv_corona"
+    assert [s["sensor"] for s in P.sensors_for({"voltage": "11kV", "type": "ohl"})] == ["rgb_zoom", "thermal"]
+    m = chains_cache()["psr_first"]["mission"]
+    assert any(g["sid"] == "c33:73:seg2" for g in m["ground_patrol"])  # underground cable: not dropped
+
+
+def chains_cache():
+    return {v: P.plan_all(RR, v) for v in VARIANTS}
+
+
+def test_out_of_range_flagged():
+    far = {"sid": "x", "lat": 53.5, "lon": -2.0}
+    hub = P.candidate_hubs()[0]
+    assert not P.sortie_energy(hub, [far])["feasible"]
+
+
+@pytest.mark.parametrize("v", VARIANTS)
+def test_findings_deterministic_and_bounded(chains, v):
+    m = chains[v]["mission"]
+    f1 = P.simulate_findings(m, RR)
+    assert f1 == P.simulate_findings(m, RR) == chains[v]["findings"]
+    bad = [f for f in f1 if f["finding"] != "clear"]
+    assert 3 <= len(bad) <= 6
+    assert any(f["finding"] == "vegetation_contact" for f in f1)
+    assert all(f["t_offset"] >= 0 for f in f1)
+    assert len(f1) == sum(len(s["waypoints"]) for s in m["sorties"])
+
+
+def test_restore_never_ok_with_negative_headroom(chains):
+    for v in VARIANTS:
+        for p in chains[v]["restore"]["plans"]:
+            for s in p["steps"]:
+                if s["nop"] and s["ok"]:
+                    assert s["headroom_mw"] is not None and s["headroom_mw"] >= s["load_mw"] >= 0
+            if not p["ok"]:
+                assert p["customers_restored"] == 0 and p["note"]
+            assert p["customers_restored"] + p["residual_customers"] == p["customers"]
+
+
+def test_restore_shared_headroom_not_double_spent(real):
+    rr, ch = real
+    for v in VARIANTS:
+        used, first = {}, {}
+        for p in ch[v]["restore"]["plans"]:
+            for st in p["steps"]:
+                if st["nop"] and st["ok"] and st["to_primary"]:
+                    used[st["to_primary"]] = used.get(st["to_primary"], 0.0) + st["load_mw"]
+                    first.setdefault(st["to_primary"], st["headroom_mw"])
+        for k, u in used.items():
+            assert u <= first[k] + 0.02, (k, u, first[k])
+
+
+def test_variants_differ(chains):
+    a, b = chains["psr_first"], chains["min_cml"]
+    ids = lambda c: [w["sid"] for s in c["mission"]["sorties"] for w in s["waypoints"]]  # noqa: E731
+    assert sorted(ids(a)) == sorted(ids(b))          # same targets: damage is physical
+    assert ids(a) != ids(b)                           # but flown in a different order
+    dam = lambda c: {f["sid"] for f in c["findings"] if f["finding"] != "clear"}  # noqa: E731
+    assert dam(a) == dam(b)
+    assert a["metrics"] != b["metrics"]
+
+
+def test_earlier_discovery_restores_earlier():
+    f = [{"variant": "x", "sortie_id": "S1", "sid": "fdr:211:seg4", "finding": "damage", "severity": "high",
+          "note": "", "t_offset": 1, "found_min": fm} for fm in (10.0, 90.0)]
+    t = [P.plan_restore([x], "min_cml")["plans"][0]["restore_minutes"] for x in f]
+    assert t[0] < t[1]
+
+
+def test_restore_order_follows_variant():
+    f = P.plan_all(RR, "psr_first")["findings"]
+    psr = [p["damaged_sid"] for p in P.plan_restore(f, "psr_first")["plans"]]
+    cml = [p["damaged_sid"] for p in P.plan_restore(f, "min_cml")["plans"]]
+    assert set(psr) == set(cml)
+    pp = {p["damaged_sid"]: p for p in P.plan_restore(f, "psr_first")["plans"]}
+    assert pp[psr[0]]["psr_customers"] == max(p["psr_customers"] for p in pp.values())
+
+
+@pytest.mark.parametrize("v", VARIANTS)
+def test_dispatch_crew_kinds(chains, v):
+    d = chains[v]["dispatch"]
+    crews = {c["sid"]: c["kind"] for c in P._crews()}
+    info = P.span_info([w["sid"] for w in d["work_orders"]])
+    assert d["work_orders"]
+    for w in d["work_orders"]:
+        assert w["priority"] in ("P1", "P2", "P3", "P4")
+        assert w["code"].startswith("WO-SD-")
+        kind = crews[w["crew"]["sid"]]
+        want = "cable jointing" if info[w["sid"]]["type"] == "cable" else "overhead lines"
+        assert kind in (want, "emergency")
+        assert w["depot"]["sid"].startswith("depot:") and w["eta_min"] is not None
+        for p in w["parts"]:
+            assert {"name", "qty", "stock", "lead_time_weeks"} <= set(p)
+    gens = [g["sid"] for w in d["work_orders"] for g in w.get("generators", [])]
+    assert len(gens) == len(set(gens)) <= 16
+
+
+def test_metrics_shape(chains):
+    keys = {"customers_off", "customers_restored_1h", "customers_restored_3h", "psr_protected", "psr_protected_est", "cml_expected", "gbp_expected", "sorties",
+            "work_orders", "generators"}
+    for v in VARIANTS:
+        assert set(chains[v]["metrics"]) == keys
+
+
+# ----------------------------------------------------------------------------- real preset ranking (slower)
+
+@pytest.fixture(scope="module")
+def real():
+    from storm_desk import network, scoring, storm
+    segs = storm.segments_in_path(storm.preset(), network.build_network())
+    rr = {"items": scoring.rank_candidates({"segments": segs}, top=40), "narrative": ""}
+    return rr, {v: P.plan_all(rr, v) for v in VARIANTS}
+
+
+def test_real_targets_are_segments_only(real):
+    rr, ch = real
+    for v in VARIANTS:
+        sids = [w["sid"] for s in ch[v]["mission"]["sorties"] for w in s["waypoints"]]
+        assert sids and all(":seg" in s for s in sids)
+        assert not any(s.startswith(("pss:", "xfmr:")) for s in sids)
+    assert sorted(w["sid"] for s in ch["psr_first"]["mission"]["sorties"] for w in s["waypoints"]) == \
+        sorted(w["sid"] for s in ch["min_cml"]["mission"]["sorties"] for w in s["waypoints"])
+
+
+def test_real_asset_gets_condition_inspection(real):
+    rr, ch = real
+    assert any(i["kind"] == "primary_asset" for i in rr["items"])
+    for v in VARIANTS:
+        wo = [w for w in ch[v]["dispatch"]["work_orders"] if w["kind"] == "condition inspection"]
+        assert wo and "substation" in wo[0]["crew"]["name"]
+
+
+def test_real_metrics_variants(real):
+    _, ch = real
+    a, b = ch["psr_first"], ch["min_cml"]
+    dam = lambda c: {f["sid"] for f in c["findings"] if f["finding"] != "clear"}  # noqa: E731
+    assert dam(a) == dam(b) and 3 <= len(dam(a)) <= 6
+    assert any(f["finding"] == "vegetation_contact" for f in a["findings"])
+    ma, mb = a["metrics"], b["metrics"]
+    assert a["metrics"]["customers_restored_3h"] > 0
+    assert ma["customers_restored_1h"] > 0 or mb["customers_restored_1h"] > 0
+    assert ma["psr_protected"] >= mb["psr_protected"] > 0
+    assert mb["cml_expected"] <= ma["cml_expected"]
+    assert ma["psr_protected"] == ma["psr_protected_est"]
+    assert any(p["customers_restored"] > 0 for p in a["restore"]["plans"])
+    assert any(p["customers_restored"] < p["customers"] for p in a["restore"]["plans"])  # some stay radial
+
+
+def test_real_restore_steps_and_parts(real):
+    _, ch = real
+    for v in VARIANTS:
+        for p in ch[v]["restore"]["plans"]:
+            assert "psr_customers_est" in p and "psr_customers_sampled" in p
+            for s in p["steps"]:
+                assert "to_feeder_sid" in s
+                if s["nop"]:
+                    assert s["to_feeder_sid"]
+                    if s["ok"]:
+                        assert s["headroom_mw"] > 0 and s["load_mw"] <= s["headroom_mw"] + 1e-9
+        for w in ch[v]["dispatch"]["work_orders"]:
+            assert all(pt["sid"].startswith("part:") for pt in w["parts"])

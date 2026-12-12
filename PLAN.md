@@ -115,7 +115,7 @@ Edges: `DroneHub-AT->Depot|Substation`, `Sortie-FROM_HUB->DroneHub`, `Sortie-INS
 `WorkOrder-USES_PART->SparePart`, `AgentAction-TAKEN_BY->Agent`, `AgentAction-ON->record`, `AgentAction-CITES->evidence`.
 Approve: checkout the change, create `ControllerDecision {approved_by, at, rationale}` and set `review_status`
 on its actions, `CHANGE SUBMIT`; every other variant's change: `CHANGE DELETE`. COMMITs inside a change only between
-phases where later statements must match nodes created earlier (≤ 4 per plan).
+phases where later statements must match nodes created earlier (≤ 6 commits per approved plan).
 
 ### Storm preset
 Fictional "Storm Severn (demo preset)", 14 Dec 2026 03:00 to 15:00, story time 0 to 90 s. Track SW→NE across the area
