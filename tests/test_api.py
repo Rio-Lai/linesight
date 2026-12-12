@@ -69,3 +69,15 @@ def test_retime():
     out = retime(ts)
     assert out == sorted(out) and abs(out[-1] - 88) < 0.5
     assert max(b - a for a, b in zip(out, out[1:])) <= 6.0001
+
+
+@pytest.mark.parametrize("storm", [
+    {"waypoints": [[52.0, -2.5]]},                                   # one point
+    {"waypoints": [[52.0, -2.5]] * 6},                               # too many
+    {"waypoints": [[10.0, 0.0], [11.0, 1.0]]},                       # outside the network
+    {"waypoints": [[52.0, -2.5], [52.1, -2.4]], "radius_km": 500},   # silly radius
+])
+def test_custom_storm_validation(storm):
+    r = client.post("/api/run", json={"mode": "live", "storm": storm})
+    assert r.status_code == 422
+    assert r.json()["detail"]

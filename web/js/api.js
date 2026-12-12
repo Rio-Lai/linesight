@@ -18,7 +18,11 @@ export function emit(ev) {
 async function http(path, opts) {
   if (MOCK) return mock.rest(path, opts);
   const r = await fetch(path, opts && opts.body ? { ...opts, headers: { "Content-Type": "application/json" } } : opts);
-  if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text().catch(() => "")}`.slice(0, 200));
+  if (!r.ok) {
+    const txt = await r.text().catch(() => "");
+    let d = ""; try { d = JSON.parse(txt).detail; } catch {}
+    throw new Error(typeof d === "string" && d ? d : `${path}: ${r.status} ${txt}`.slice(0, 200));
+  }
   return r.json();
 }
 
@@ -48,14 +52,14 @@ export function stopRun() {
 }
 
 /** Start a run: POST /api/run then open the stream. Events go to on(...) subscribers. */
-export async function startRun(mode, { speed = 1, onError, onNote } = {}) {
+export async function startRun(mode, { speed = 1, onError, onNote, storm } = {}) {
   stopRun();
   if (MOCK) {
     const { run_id } = await mock.rest("/api/run", { method: "POST", body: JSON.stringify({ mode }) });
     stopMock = mock.play(emit, speed);
     return run_id;
   }
-  const rr = await http("/api/run", { method: "POST", body: JSON.stringify({ mode }) });
+  const rr = await http("/api/run", { method: "POST", body: JSON.stringify(storm ? { mode, storm } : { mode }) });
   const { run_id } = rr;
   if (rr.note) onNote?.(rr.note);
   es = new EventSource(`/api/stream?run_id=${encodeURIComponent(run_id)}`);

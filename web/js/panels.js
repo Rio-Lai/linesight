@@ -19,7 +19,7 @@ export function normMetrics(m = {}) {
   return { customers_off: m.customers_off, restored: r1 ?? m.customers_restored_3h, restLabel: r1 != null ? "restored in 1 h" : "restored in 3 h",
     psr: m.psr_protected ?? m.psr_protected_est, cml: m.cml_expected, gbp: m.gbp_expected, sorties: m.sorties, work_orders: m.work_orders, generators: m.generators };
 }
-export const ROWS = [["customers_off", "Customers off", -1], ["restored", "Restored in time", 1], ["psr", "PSR protected (est.)", 1], ["cml", "Expected CML (min)", -1], ["gbp", "Expected cost", -1]];
+export const ROWS = [["customers_off", "Customers off", -1], ["restored", "Restored in time", 1], ["psr", "PSR protected (est.)", 1], ["cml", "Customer minutes lost", -1], ["gbp", "Expected cost", -1]];
 /** metric key -> index of the winning variant (absent when tied or missing) */
 export function winners(variants) {
   const out = {};
@@ -43,8 +43,19 @@ export { lcFirst };
 const KIND_LABEL = { span: "Span", circuit_n1: "Circuit N-1", primary_asset: "Primary asset" };
 export const gbp = (v) => {
   v = Number(v) || 0;
-  return v >= 1e6 ? `£${(v / 1e6).toFixed(2)}m` : `£${Math.round(v).toLocaleString("en-GB")}`;
+  if (v >= 1e6) return `£${(v / 1e6).toPrecision(3)}m`;
+  if (v >= 1e3) return `£${Math.round(Number((v / 1e3).toPrecision(3)))}k`;
+  return `£${Math.round(v)}`;
 };
+/** to the nearest £1k, for the compare sheet */
+export const gbpK = (v) => `£${Math.round((Number(v) || 0) / 1000).toLocaleString("en-GB")}k`;
+/** two-step approve: first click asks, second click (within 5 s) confirms */
+export function confirmClick(b) {
+  if (b.dataset.confirm) { delete b.dataset.confirm; return true; }
+  b.dataset.confirm = "1"; b.classList.add("confirm"); b.dataset.label = b.textContent; b.textContent = "Approve and merge into main?";
+  setTimeout(() => { if (b.dataset.confirm) { delete b.dataset.confirm; b.classList.remove("confirm"); b.textContent = b.dataset.label; } }, 5000);
+  return false;
+}
 export const num = (v) => (v == null ? "n/a" : Number(v).toLocaleString("en-GB", { maximumFractionDigits: 1 }));
 const hhmm = (t) => { const m = 180 + Math.round((Math.max(0, Math.min(90, t)) / 90) * 720); return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 
@@ -96,7 +107,12 @@ export function createRiskPanel(parent, { onSelect }) {
     add(it) { it = { ...it, _new: true }; const k = items.findIndex((x) => x.id === it.id); k >= 0 ? (items[k] = it) : items.push(it); render(); },
     setAll(arr) { items = arr.map((a) => ({ ...a })); render(); },
     select, items: () => items, selected: () => sel,
-    reset() { items = []; sel = null; render(); },
+    setThinking(on) {
+      if (items.length) return;
+      empty.classList.toggle("thinking", on);
+      empty.innerHTML = on ? "Risk agent is ranking…" : "Press <b>Run storm</b>. Risk ranks the spans, circuits and primaries that matter most, with the graph path that justifies each.";
+    },
+    reset() { items = []; sel = null; this.setThinking(false); render(); },
   };
 }
 
@@ -143,7 +159,7 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
         <div class="pl-top"><span class="gk-k">Variant ${i + 1}</span>${merged ? '<span class="gk-tag ok">Merged</span>' : gone ? '<span class="gk-tag">Discarded</span>' : '<span class="gk-tag scan">Proposed</span>'}</div>
         <h3>${esc(v.name)}</h3><p class="pl-obj">${esc(v.objective ?? "")}</p>
         <div class="pl-money ${best.gbp === i ? "best" : ""}"><span class="v">${gbp(m.gbp)}</span><span class="l">expected cost</span></div>
-        <div class="pl-metrics">${M("customers_off", "customers off")}${M("restored", m.restLabel)}${M("psr", "PSR protected (est.)")}${M("cml", "expected CML (min)")}</div>
+        <div class="pl-metrics">${M("customers_off", "customers off")}${M("restored", m.restLabel)}${M("psr", "PSR protected (est.)")}${M("cml", "customer minutes lost")}</div>
         <div class="pl-small">${num(m.sorties)} sorties · ${num(m.work_orders)} work orders · ${num(m.generators)} generators</div>
         <div class="pl-change">TuringDB change <code>${esc(chgLabel(v.change_id))}</code></div>
         <div class="sd-ph">${PLACEHOLDER_NOTE}</div>
@@ -156,7 +172,7 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
   }
   grid.addEventListener("click", async (e) => {
     const b = e.target.closest(".sd-approve");
-    if (!b) return;
+    if (!b || !confirmClick(b)) return;
     b.disabled = true; b.textContent = "Approving…";
     try { await onApprove(b.dataset.id); } catch (err) { b.disabled = false; b.textContent = "Approve"; toast("Approve failed: " + err.message); }
   });

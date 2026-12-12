@@ -137,20 +137,20 @@ def emit_plan(run: Run, variant: dict, mission, findings, restore, dispatch, ris
     run.emit({"type": "plan.variant", "variant": v})
 
 
-def start_run(mode: str = "live") -> Run:
+def start_run(mode: str = "live", storm_kw: dict | None = None) -> Run:
     from . import writeback
     run = new_run(mode)
     writeback.discard_previous(run.run_id)
-    threading.Thread(target=_main, args=(run,), name=f"run-{run.run_id}", daemon=True).start()
+    threading.Thread(target=_main, args=(run, storm_kw), name=f"run-{run.run_id}", daemon=True).start()
     return run
 
 
-def _main(run: Run) -> None:
+def _main(run: Run, storm_kw: dict | None = None) -> None:
     try:
         from . import storm
-        st = storm.preset()
+        st = storm.make_storm(**storm_kw) if storm_kw else storm.preset()
         run.emit({"type": "run.started", "run_id": run.run_id, "mode": run.mode,
-                  "storm": {"name": config.STORM_NAME, "start_iso": config.STORM_START_ISO,
+                  "storm": {"name": st.get("name", config.STORM_NAME), "start_iso": config.STORM_START_ISO,
                             "end_iso": config.STORM_END_ISO, "story_seconds": config.STORY_SECONDS},
                   "variants": [{"id": v["id"], "name": v["name"]} for v in config.VARIANTS]})
         run.emit({"type": "storm.track", "track": st.get("track", [])})

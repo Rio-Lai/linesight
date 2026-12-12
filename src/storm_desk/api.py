@@ -19,6 +19,25 @@ app = FastAPI(title="Storm Desk")
 
 class RunReq(BaseModel):
     mode: str = "replay"
+    storm: dict | None = None   # custom storm (live only): {waypoints:[[lat,lon],..], radius_km, peak_ms, name}
+
+
+def _validate_storm(s: dict) -> dict:
+    """Return kwargs for storm.make_storm or raise 422 with a friendly message."""
+    from fastapi import HTTPException
+    try:
+        wps = [(float(p[0]), float(p[1])) for p in s.get("waypoints", [])]
+        radius = float(s.get("radius_km", 15))
+        peak = float(s.get("peak_ms", 38))
+    except (TypeError, ValueError, IndexError):
+        raise HTTPException(422, "The storm track is not valid: send waypoints as [lat, lon] pairs.")
+    if not 2 <= len(wps) <= 5:
+        raise HTTPException(422, "Draw 2 to 5 points along the storm's track.")
+    if any(not (51.4 <= la <= 52.6 and -3.3 <= lo <= -1.5) for la, lo in wps):
+        raise HTTPException(422, "Keep the track inside the network area (Herefordshire, Worcestershire, Gloucestershire).")
+    if not 5 <= radius <= 40 or not 15 <= peak <= 60:
+        raise HTTPException(422, "Radius must be 5 to 40 km and peak gust 15 to 60 m/s.")
+    return {"waypoints": wps, "radius_km": radius, "peak_ms": peak, "name": str(s.get("name") or "Custom storm")[:60]}
 
 
 class ApproveReq(BaseModel):
@@ -76,7 +95,8 @@ def post_run(req: RunReq) -> dict:
             run = orchestrator.start_run("live")
             mode = "live"
     else:
-        run = orchestrator.start_run("live")
+        kw = _validate_storm(req.storm) if req.storm else None
+        run = orchestrator.start_run("live", kw)
     out = {"run_id": run.run_id, "mode": mode}
     if note:
         out["note"] = note

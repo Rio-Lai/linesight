@@ -1,10 +1,10 @@
 // "Compare plans" sheet: centred over the lower map when both variants are ready; dismisses to a header pill.
 import { esc, toast } from "../kit/ui.js";
-import { normMetrics, ROWS, winners, gbp, num, approvalLine, chgLabel, lcFirst, PLACEHOLDER_NOTE } from "./panels.js";
+import { normMetrics, ROWS, winners, gbp, gbpK, num, approvalLine, confirmClick, chgLabel, lcFirst, PLACEHOLDER_NOTE } from "./panels.js";
 
 export function createCompare(el, pill, { onApprove }) {
   let vs = [], ap = null, isOpen = false, auto = false;
-  const fmt = { gbp, customers_off: num, restored: num, psr: num, cml: num };
+  const fmt = { gbp: gbpK, customers_off: num, restored: num, psr: num, cml: num };
 
   function render() {
     const win = winners(vs);
@@ -37,7 +37,7 @@ export function createCompare(el, pill, { onApprove }) {
   el.addEventListener("click", async (e) => {
     if (e.target.closest(".cp-x") || e.target === el) return show(false);
     const b = e.target.closest(".sd-approve");
-    if (!b) return;
+    if (!b || !confirmClick(b)) return;
     b.disabled = true; b.textContent = "Approving…";
     try { await onApprove(b.dataset.id); } catch (err) { b.disabled = false; b.textContent = "Approve"; toast("Approve failed: " + err.message); }
   });

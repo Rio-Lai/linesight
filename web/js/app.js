@@ -10,6 +10,7 @@ import { createDrones } from "./drones.js";
 import { createDirector, HOME_VIEW } from "./director.js";
 import { createCompare } from "./compare.js";
 import { createOps } from "./ops.js";
+import { createDraw } from "./draw.js";
 import { createGraphView } from "./graphview.js";
 import { createRiskPanel, createRightPanel, showEval, hhmm } from "./panels.js";
 import { createRealnet } from "./realnet.js";
@@ -54,6 +55,7 @@ const beacons = createBeacons(map, idx);
 const pathLayer = createPathLayer(map, idx);
 const drones = createDrones(map, idx, clock, fx);
 const ops = createOps(map, idx, clock, fx);
+const draw = createDraw(map, (m) => toast(m));
 const timebar = createTimeBar($("#tb"), (on) => director.setFollow(on));
 const director = createDirector(map, (on) => timebar.setFollow(on));
 const graph = createGraphView($("#gv"));
@@ -98,11 +100,13 @@ api.on("run.started", (ev) => {
   resetAll();
   clock.t = 0; clock.running = true;
   setRunning(true);
+  $("#scenName").innerHTML = ev.storm?.name === "Custom storm" ? "Custom storm (live)<br><small>fictional network</small>" : "Storm Severn (demo preset)<br><small>fictional network</small>";
+  draw.exit(true);
   $("#scenName").title = ev.storm ? `${ev.storm.start_iso} to ${ev.storm.end_iso}` : "";
   director.overview();
 });
 api.on("storm.track", (ev) => { storm.setTrack(ev.track); director.storm(storm.state); });
-api.on("agent.status", (ev) => { right.status(ev); timebar.pip(ev.agent, ev.state === "done" ? "done" : ev.state === "idle" ? "" : "on"); });
+api.on("agent.status", (ev) => { if (ev.agent === "risk") risk.setThinking(ev.state === "thinking" || ev.state === "tool"); right.status(ev); timebar.pip(ev.agent, ev.state === "done" ? "done" : ev.state === "idle" ? "" : "on"); });
 api.on("agent.log", (ev) => right.log({ ...ev, _at: hhmm(clock.t) }));
 api.on("watch.result", (ev) => netLayer.setHits(ev.segments ?? []));
 api.on("risk.item", (ev) => {
@@ -182,11 +186,20 @@ function setRunning(on) {
 }
 document.querySelectorAll("#modeSeg button").forEach((b) => b.addEventListener("click", () => {
   mode = b.dataset.mode;
+  $("#drawBtn").hidden = mode !== "live";
+  if (mode !== "live" && (draw.active || draw.hasPoints)) { draw.exit(true); toast("Replay uses the recorded preset; switch to Live to run your own storm"); }
   document.querySelectorAll("#modeSeg button").forEach((x) => x.classList.toggle("on", x === b));
 }));
+$("#drawBtn").addEventListener("click", () => (draw.active ? draw.exit(true) : draw.enter()));
+draw.onChange = (on) => $("#drawBtn").classList.toggle("on", on);
 runBtn.addEventListener("click", async () => {
+  let storm = null;
+  if (mode === "live" && draw.active) {
+    storm = draw.storm();
+    if (!storm) return toast("Click at least 2 points along the storm's track first");
+  }
   setRunning(true);
-  try { await api.startRun(mode, { speed: SPEED, onError: (m) => { toast(m); setRunning(false); }, onNote: (m) => toast(m) }); }
+  try { await api.startRun(mode, { storm,  speed: SPEED, onError: (m) => { toast(m); setRunning(false); }, onNote: (m) => toast(m) }); }
   catch (e) { toast("Could not start: " + e.message); setRunning(false); }
 });
 $("#evalBtn").addEventListener("click", async (e) => {

@@ -352,3 +352,15 @@ pre.cy{margin:6px 0 0;padding:8px 10px;background:color-mix(in srgb,var(--faint)
 .rk-actrow span:last-child{font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rk-actrow.open b,.rk-actrow.open span:last-child{display:block;-webkit-line-clamp:unset;overflow:visible}
 .rk-actrow .rk-actb{font-size:10.5px;padding:1px 7px}
+
+.rk-empty.thinking{font-size:17px;font-weight:600;background:linear-gradient(90deg,var(--muted) 20%,var(--ink) 50%,var(--muted) 80%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sd-shim 1.6s linear infinite}
+@keyframes sd-shim{to{background-position:-200% 0}}
+.sd-approve.confirm{background:var(--lidar)}
+/* draw storm */
+.sd-draw{position:fixed;z-index:11;left:50%;top:76px;transform:translateX(-50%);max-width:min(720px,calc(100vw - 40px));padding:10px 16px;border:1px solid var(--scan);border-radius:12px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:15px}
+.sd-draw p{margin:0;flex-basis:100%;color:var(--ink)}
+.sd-draw .grp{display:flex;gap:6px;align-items:center;font-family:var(--mono);font-size:13px;color:var(--muted)}
+.sd-draw .gk-btn{font-size:13px;padding:5px 11px}
+.sd-drawbtn.on{background:var(--scan)!important;color:#fff!important;border-color:var(--scan)!important}
+.gk-label.sd-pt{font-weight:800;font-size:14px;color:#fff;background:var(--scan);border-radius:50%;width:22px;height:22px;display:grid;place-items:center;margin:-11px 0 0 -11px;padding:0;text-shadow:none}
+.gk-stage.drawing canvas{cursor:crosshair}
