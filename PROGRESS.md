@@ -16,6 +16,17 @@
   energy_grid's history. I plan to do **one rehearsal approval** during the replay recording (~15:30) so the demo's
   merge is not its first. Say no if you'd rather the first merge be the live one.
 
+## Status (15:43)
+- Rehearsal approval done through the new UI (change #88 → commit 5ea776c7b075), on top of your 15:06 one. The merge
+  path, audit read-back and the run-scoped audit tab all work.
+- Plans now differ on merit and can't be contradicted by an agent: each plan's planner optimises its own objective
+  exactly (D18). Preset: "Vulnerable first" protects 1,161 PSR customers (est.) vs 713; "Fewest minutes lost" restores
+  1,285 customers within 1 h vs 71 and loses fewer customer minutes.
+- Demo replay re-recorded with the final backend (no fallbacks, 190 TuringDB queries); its phase times match
+  VOICEOVER.md. Presenter mode, Pause/Step, captions, "Choose a plan" all in.
+- v0.3 comparison (Opus): 5.5/10, with the map the main gap (line weight, colour, label collisions); C is applying
+  the changes now. Then: final screenshots for the README, last check, Loom-ready.
+
 ## Status (15:23)
 - Your answers applied: changes 8 and 9 deleted; `cleanup_changes.py --delete` removed 24 of Linesight's own test
   changes (only change 1, not ours, remains open). Your 15:06 approval verified in main (ControllerDecision, approved
@@ -79,3 +90,4 @@
 - 15:00 UI fixes committed. 15:05 variant guard + Cypher on all graph tools.
 - 15:09 Recorded the demo replay from a clean live run; verified Replay mode on screen end to end.
 - 15:13 Started optional draw-your-own-storm feature (live mode only) and polish.
+- 15:20–15:40 Design pass, presenter mode, final-review fixes, exact per-plan optimisation, re-recorded replay.
