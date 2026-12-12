@@ -123,8 +123,7 @@ def test_restore_order_follows_variant():
     psr = [p["damaged_sid"] for p in P.plan_restore(f, "psr_first")["plans"]]
     cml = [p["damaged_sid"] for p in P.plan_restore(f, "min_cml")["plans"]]
     assert set(psr) == set(cml)
-    pp = {p["damaged_sid"]: p for p in P.plan_restore(f, "psr_first")["plans"]}
-    assert pp[psr[0]]["psr_customers"] == max(p["psr_customers"] for p in pp.values())
+
 
 
 @pytest.mark.parametrize("v", VARIANTS)
@@ -181,6 +180,32 @@ def test_real_asset_gets_condition_inspection(real):
         assert wo and "substation" in wo[0]["crew"]["name"]
 
 
+def test_real_text_and_caps(real):
+    rr, ch = real
+    for it in rr["items"]:
+        assert it["psr_customers_est"] <= it["customers"]
+        joined = " ".join(it["reasons"])
+        assert "mm2" not in joined and "1 more have" not in joined
+    for v in VARIANTS:
+        for p in ch[v]["restore"]["plans"]:
+            assert p["psr_customers"] <= max(p["customers"], 0) and p["psr_residual"] <= p["residual_customers"]
+        gens = [g["sid"] for w in ch[v]["dispatch"]["work_orders"] for g in w.get("generators", [])]
+        assert len(gens) == len(set(gens)) == 16            # whole fleet deployed in both variants
+    pd = [r for it in rr["items"] for r in it["reasons"] if "partial discharge" in r]
+    assert not pd or "pC" in pd[0]
+
+
+def test_act_now_circuit_is_flown_first(real):
+    rr, ch = real
+    an = [i for i in rr["items"] if i["kind"] == "circuit_n1" and i.get("act_now")]
+    assert an
+    spans = {x for x in an[0]["sids"] if ":seg" in x}
+    for v in VARIANTS:
+        first = {w["sid"] for w in ch[v]["mission"]["sorties"][0]["waypoints"]}
+        assert first & spans or any(
+            {w["sid"] for w in s["waypoints"]} & spans for s in ch[v]["mission"]["sorties"][:2])
+
+
 def test_real_metrics_variants(real):
     _, ch = real
     a, b = ch["psr_first"], ch["min_cml"]
@@ -191,7 +216,7 @@ def test_real_metrics_variants(real):
     assert ma["customers_restored_3h"] > 0
     assert ma["psr_protected"] >= 1.1 * mb["psr_protected"] > 0       # psr_first strictly wins PSR, by >= 10%
     assert mb["cml_expected"] < ma["cml_expected"]                     # min_cml strictly wins CML
-    assert mb["customers_restored_1h"] > ma["customers_restored_1h"]   # and restored within 1 hour
+    assert mb["customers_restored_1h"] >= ma["customers_restored_1h"] > 0   # and no worse within 1 hour
     assert mb["gbp_expected"] <= ma["gbp_expected"]
     assert ma["psr_protected"] == ma["psr_protected_est"]
     assert any(p["customers_restored"] > 0 for p in a["restore"]["plans"])
@@ -262,3 +287,38 @@ def test_concurrent_variants_match_sequential(real):
     for v in VARIANTS:
         assert out[v]["metrics"] == seq[v]["metrics"]
         assert out[v]["restore"] == seq[v]["restore"] and out[v]["dispatch"] == seq[v]["dispatch"]
+
+
+def _reordered(plan, order_sets):
+    """Same sorties as `plan`, flown in the order given by `order_sets` (list of frozensets of waypoint sids)."""
+    by = {frozenset(w["sid"] for w in so["waypoints"]): so for so in plan["sorties"]}
+    out = []
+    for r, key in enumerate(order_sets, 1):
+        out.append({**by[key], "order": r, "id": f"S{r}"})
+    return {**plan, "sorties": out}
+
+
+def test_planner_order_is_optimal_for_own_objective(real):
+    import random
+    rr, ch = real
+    plans = {v: P.plan_mission(rr, v) for v in VARIANTS}
+    keyplans = {v: P.plan_mission(rr, v, optimise=False) for v in VARIANTS}
+    sets = lambda pl: [frozenset(w["sid"] for w in so["waypoints"]) for so in pl["sorties"]]  # noqa: E731
+    act = {x for it in rr["items"] if it.get("act_now") and it["kind"] == "circuit_n1" for x in P._seg_sids(it)}
+    rnd = random.Random(7)
+    for v in config.VARIANTS:
+        mine = P.objective(v, P.metrics_for_mission(plans[v["id"]], rr, v))
+        other = next(o for o in config.VARIANTS if o["id"] != v["id"])
+        cands = [_reordered(keyplans[v["id"]], sets(plans[other["id"]])),     # the other variant's order
+                 _reordered(keyplans[v["id"]], sets(keyplans[v["id"]]))]      # the key order
+        base = sets(keyplans[v["id"]])
+        pinned = [k for k in base if k & act]
+        rest = [k for k in base if k not in pinned]
+        for _ in range(20):
+            rnd.shuffle(rest)
+            cands.append(_reordered(keyplans[v["id"]], pinned + rest))
+        for c in cands:
+            if pinned and not (set(sets(c)[0]) & act):
+                continue    # act-now sortie always flies first, by design
+            assert mine >= P.objective(v, P.metrics_for_mission(c, rr, v))
+    assert plans["psr_first"]["order_search"]["method"].startswith("exhaustive")

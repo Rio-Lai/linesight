@@ -240,8 +240,15 @@ def mission_summary(plan: dict, risk: dict, variant: dict) -> str:
     tg = {t["sid"]: t for t in planning._prioritise(risk, variant)}
     first = ss[0]
     sids = [w["sid"] for w in first["waypoints"]]
-    cust = sum(int(tg.get(x, {}).get("customers") or 0) for x in sids)
-    psr = sum(int(tg.get(x, {}).get("psr") or 0) for x in sids) * config.SAMPLE_SCALE
+    info = planning.span_info(sids)
+    seen: dict[str, tuple[int, int]] = {}   # count each feeder / primary once, however many spans it has
+    for x in sids:
+        t = tg.get(x, {})
+        key = t.get("item_id") if str(t.get("item_id", "")).startswith("n1:") else info.get(x, {}).get("parent", x)
+        c = int(t.get("customers") or 0)
+        seen[key] = max(seen.get(key, (0, 0)), (c, min(int(t.get("psr") or 0) * config.SAMPLE_SCALE, c)))
+    cust = sum(c for c, _ in seen.values())
+    psr = sum(q for _, q in seen.values())
     gp = len(plan.get("ground_patrol", []))
     return (f"{len(ss)} sorties from {len({s['hub_id'] for s in ss})} hubs; first sortie covers {len(sids)} spans "
             f"with about {cust:,} customers and {psr:,} PSR customers (estimate)"

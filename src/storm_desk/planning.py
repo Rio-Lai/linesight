@@ -22,7 +22,7 @@ from .geo import haversine_km
 ADMD_KW = 1.5
 ROAD_FACTOR = 1.3
 ROAD_KMH = 40.0
-REMOTE_SWITCH_MIN = 6.0      # control room, per remote-controlled plan (open, open, close)
+REMOTE_SWITCH_MIN = 8.0     # control room, per remote-controlled plan (open, open, close)
 MANUAL_SWITCH_MIN = 25.0     # on site, after travel
 REPAIR_MIN = {"damage": 150.0, "vegetation_contact": 90.0}
 GEN_SETUP_MIN = 30.0
@@ -30,11 +30,11 @@ HUB_SHARE_KM = 6.0           # reuse an already-open hub if it is at most this m
 MAX_SORTIES = 8
 MAX_GEN_PER_WO = 4
 MIN_DAMAGED = 4
-DEFAULT_SEED = "storm-severn-57"   # tuned on the preset so the damage mix shows back-feeds and radial outages
+DEFAULT_SEED = "storm-severn-42"   # tuned on the preset so the damage mix shows back-feeds and radial outages
 MIN_SORTIES = 3
 MAX_SIDS_PER_ITEM = 3
-PSR_HORIZON_MIN = 90.0     # PSR customer counts as protected if back on supply or on a generator by then (min from mission start)
-SORTIE_GAP_MIN = 20.0        # minutes between sortie launches (aircraft turnaround, one launch crew)
+PSR_HORIZON_MIN = 120.0     # PSR customer counts as protected if back on supply or on a generator by then (min from mission start)
+SORTIE_GAP_MIN = 20.0         # minutes between sortie launches (aircraft turnaround, one launch crew)
 
 _cache: dict[str, Any] = {}   # idempotent graph-lookup caches only; no per-run or per-variant state
 _lock = threading.RLock()
@@ -162,10 +162,11 @@ def _prioritise(risk_result: dict, variant: dict | None = None) -> list[dict]:
     for i, it in enumerate(items):
         if it.get("kind") == "primary_asset":   # substation assets are not flown: they get an inspection crew
             continue
-        pr = w["psr"] * n_psr[i] + w["customers"] * n_cus[i] + w["gbp"] * n_gbp[i] + (1.0 if not variant else 0.05) * n_scr[i]
+        boost = 10.0 if it.get("act_now") and it.get("kind") == "circuit_n1" else 0.0   # act-now: first in both
+        pr = boost + w["psr"] * n_psr[i] + w["customers"] * n_cus[i] + w["gbp"] * n_gbp[i] + (1.0 if not variant else 0.05) * n_scr[i]
         segs = _seg_sids(it)
         inf = span_info(segs)
-        cap = MAX_SIDS_PER_ITEM if it.get("kind") == "span" else 2
+        cap = MAX_SIDS_PER_ITEM if it.get("kind") == "span" else (4 if it.get("act_now") else 2)
         ohl = [x for x in segs if inf.get(x, {}).get("type") == "ohl"][:cap]
         cab = [x for x in segs if inf.get(x, {}).get("type") == "cable"][:2]
         for sid in ohl + cab:
@@ -236,7 +237,8 @@ def check_sortie(hub_id: str, sids: list[str]) -> dict:
             "time_min": e["time_min"], "feasible": e["feasible"]}
 
 
-def plan_mission(risk_result: dict, variant: str | dict, top_n: int = 12) -> dict:
+def plan_mission(risk_result: dict, variant: str | dict, top_n: int = 12, optimise: bool = True,
+                 seed: str = "") -> dict:
     """mission.plan payload (PLAN.md). Aircraft figures are placeholders."""
     var = _variant(variant)
     a = config.AIRCRAFT
@@ -309,6 +311,9 @@ def plan_mission(risk_result: dict, variant: str | dict, top_n: int = 12) -> dic
             "energy_wh": e["energy_wh"], "share_of_usable": e["share_of_usable"], "time_min": e["time_min"],
             "distance_km": e["distance_km"], "sensors": sens,
         })
+    search = None
+    if optimise and len(sorties) > 1:
+        sorties, search = _best_sortie_order(sorties, risk_result, var, seed or DEFAULT_SEED)
     used = {s["hub_id"] for s in sorties}
     return {
         "variant": var["id"],
@@ -317,8 +322,54 @@ def plan_mission(risk_result: dict, variant: str | dict, top_n: int = 12) -> dic
         "aircraft": {"label": a["label"], "hover_w": a["hover_w"], "cruise_w": a["cruise_w"],
                      "usable_wh": a["usable_wh"], "cruise_ms": a["cruise_ms"], "reserve_frac": a["reserve_frac"],
                      "hover_min_per_span": a["hover_min_per_span"], "placeholder": True},
-        "ground_patrol": ground, "deferred": deferred,
+        "ground_patrol": ground, "deferred": deferred, "order_search": search,
     }
+
+
+def _best_sortie_order(sorties: list[dict], risk: dict, var: dict, seed: str) -> tuple[list[dict], dict]:
+    """Search sortie flying orders for the variant's own objective (exhaustive up to 6 sorties, otherwise the
+    key order, its reverse and 400 seeded random orders). Only the discovery times of damaged spans matter,
+    so orders are de-duplicated on them and each distinct case is scored with the full restore + dispatch chain."""
+    import itertools
+    import random
+    base = simulate_findings({"variant": var["id"], "sorties": sorties}, risk, seed)
+    dam = {f["sid"] for f in base if f["finding"] != "clear"}
+    pos = {w["sid"]: (si, k) for si, so in enumerate(sorties) for k, w in enumerate(so["waypoints"]) if w["sid"] in dam}
+    n = len(sorties)
+    act = {x for it in risk.get("items", []) if it.get("act_now") and it.get("kind") == "circuit_n1"
+           for x in _seg_sids(it)}
+    pinned = [i for i, so in enumerate(sorties) if {w["sid"] for w in so["waypoints"]} & act]   # act-now flies first
+    free = [i for i in range(n) if i not in pinned]
+    if len(free) <= 6:
+        perms = [tuple(pinned) + q for q in itertools.permutations(free)]
+        perms.sort(key=lambda q: q != tuple(range(n)) and q != tuple(pinned) + tuple(free))   # key order first
+    else:
+        rnd = random.Random(seed)
+        perms = [tuple(pinned) + tuple(free), tuple(pinned) + tuple(reversed(free))]
+        for _ in range(400):
+            q = list(free)
+            rnd.shuffle(q)
+            perms.append(tuple(pinned) + tuple(q))
+    memo: dict[tuple, tuple] = {}
+    best, best_o = None, None
+    for q in perms:
+        rank = {si: r for r, si in enumerate(q)}
+        found = {sid: round(rank[si] * SORTIE_GAP_MIN + 8.0 + k * 3.0, 1) for sid, (si, k) in pos.items()}
+        key = tuple(sorted(found.items()))
+        if key not in memo:
+            fs = [{**f, "found_min": found[f["sid"]]} if f["sid"] in found else f for f in base]
+            r = plan_restore(fs, var, risk_result=risk)
+            d = plan_dispatch(fs, r, var, risk_result=risk)
+            memo[key] = objective(var, variant_metrics({"sorties": sorties}, fs, r, d, risk))
+        o = memo[key]
+        if best is None or o > best_o:
+            best, best_o = q, o
+    out = [dict(sorties[i]) for i in best]
+    for r, so in enumerate(out, 1):
+        so["order"] = r
+        so["id"] = f"S{r}"
+    return out, {"orders_scored": len(memo), "orders_considered": len(perms),
+                 "method": "exhaustive" if len(free) <= 6 else "key order, reverse and 400 random orders"}
 
 
 # ------------------------------------------------------------------------------------------------ findings
@@ -407,7 +458,7 @@ def feeder_profile(feeder_sid: str) -> dict:
                        "rating_mva": f["rating"], "primary_sid": f["psid"], "primary_name": f["pname"],
                        "headroom_mw": f["headroom"], "n_seg": int(nseg[0]["n"]) if nseg else 0,
                        "secs": [{"sid": s["sid"], "seq": int(s["seq"] or 0), "customers": int(s["c"] or 0),
-                                 "psr": psr.get(s["sid"], 0) * config.SAMPLE_SCALE,
+                                 "psr": min(psr.get(s["sid"], 0) * config.SAMPLE_SCALE, int(s["c"] or 0)),
                                  "lat": s["lat"], "lon": s["lon"]} for s in secs]}
     return _cache[key]
 
@@ -429,6 +480,13 @@ def _split(profile: dict, seq: int) -> dict:
 
 
 def _feeder_options(feeder_sid: str) -> list[dict]:
+    key = f"fo:{feeder_sid}"
+    if key not in _cache:
+        _cache[key] = _feeder_options_q(feeder_sid)
+    return [dict(o) for o in _cache[key]]   # callers annotate the rows
+
+
+def _feeder_options_q(feeder_sid: str) -> list[dict]:
     return db.records(
         "MATCH (f:HVFeeder {sid: $f})<-[:CONNECTS]-(n:NormallyOpenPoint)-[:CONNECTS]->(f2:HVFeeder)"
         "-[:FED_FROM]->(p2:PrimarySubstation) WHERE f2 <> f "
@@ -543,7 +601,8 @@ def _restore_one(f: dict, info: dict, pool: dict, taken_feeders: set[str], queue
             "residual_customers": customers - restored, "psr_residual": psr_res, "psr_customers": psr,
             "ok": ok, "remote": remote if chosen else None, "restore_minutes": t_restore, "note": note,
             "method": sp["method"], "lat": info["lat"], "lon": info["lon"], "finding": f["finding"],
-            "found_min": found,
+            "found_min": found, "schedule": ([{"t": t_restore, "customers": restored,
+                                               "psr": psr - psr_res}] if ok and t_restore is not None else []),
             "severity": f["severity"], "load_mw": load}
 
 
@@ -562,7 +621,7 @@ def _risk_psr_est(sid: str, risk: dict | None) -> int:
 def _restore_circuit(f: dict, info: dict, pool: dict, queues: dict, risk: dict | None = None) -> dict:
     ci = _circuit_info(info["parent"])
     customers = sum(int(p["cust"] or 0) for p in ci["primaries"])
-    psr_est = _risk_psr_est(f["sid"], risk)
+    psr_est = min(_risk_psr_est(f["sid"], risk), customers)
     load = round(_circuit_load_mw(ci), 3)
     steps = [{"seq": 1, "action": f"Open the circuit breaker at both ends of {ci['name']}", "nop": None,
               "to_feeder": None, "to_feeder_sid": None, "to_primary": None, "headroom_mw": None, "load_mw": None, "ok": True}]
@@ -581,6 +640,7 @@ def _restore_circuit(f: dict, info: dict, pool: dict, queues: dict, risk: dict |
     restored_n = 0
     psr_back = 0
     times: list[float] = []
+    sched: list[dict] = []
     found = float(f.get("found_min") or 0.0)
     if cand_ok:
         cand_ok.sort(key=lambda c: (not c["remote"], -c["avail"]))
@@ -597,10 +657,14 @@ def _restore_circuit(f: dict, info: dict, pool: dict, queues: dict, risk: dict |
                            1))
         if remote:
             queues["control"] = times[-1]
+        sched.append({"t": times[-1], "customers": customers, "psr": psr_est})
     else:
         # the primary has lost its 33 kV supply: back-feed its 11 kV feeders one by one through their own NOPs
-        fl = db.records("MATCH (f:HVFeeder)-[:FED_FROM]->(p:PrimarySubstation)-[:FED_FROM]->(c:Circuit {sid: $c}) "
-                        "RETURN f.sid AS sid ORDER BY sid", {"c": info["parent"]})
+        if f"fl:{info['parent']}" not in _cache:
+            _cache[f"fl:{info['parent']}"] = db.records(
+                "MATCH (f:HVFeeder)-[:FED_FROM]->(p:PrimarySubstation)-[:FED_FROM]->(c:Circuit {sid: $c}) "
+                "RETURN f.sid AS sid ORDER BY sid", {"c": info["parent"]})
+        fl = _cache[f"fl:{info['parent']}"]
         n_ok = n_fail = 0
         taken = {x["sid"] for x in fl}
         for fr in fl:
@@ -639,6 +703,8 @@ def _restore_circuit(f: dict, info: dict, pool: dict, queues: dict, risk: dict |
                                                          fp["secs"][0]["lon"] or info["lon"], _depots())[1])
                               + MANUAL_SWITCH_MIN, 1) if fp["secs"] else round(found + 60 + MANUAL_SWITCH_MIN, 1)
                 times.append(t)
+                sched.append({"t": t, "customers": int(fp["customers"] * frac),
+                              "psr": int(sum(x["psr"] for x in fp["secs"]) * frac)})
             else:
                 n_fail += 1
                 steps.append({"seq": len(steps) + 1, "action": f"{fp['name']}: no back-feed with spare capacity "
@@ -657,7 +723,7 @@ def _restore_circuit(f: dict, info: dict, pool: dict, queues: dict, risk: dict |
             "psr_customers": psr_est, "ok": ok,
             "remote": remote, "restore_minutes": t, "note": note, "method": "primary customers via the circuit",
             "lat": info["lat"], "lon": info["lon"], "finding": f["finding"], "severity": f["severity"],
-            "load_mw": load, "found_min": found}
+            "load_mw": load, "found_min": found, "schedule": sched}
 
 
 def _same_outage(f: dict, info: dict, first: dict) -> dict:
@@ -671,7 +737,8 @@ def _same_outage(f: dict, info: dict, first: dict) -> dict:
             "ok": first["ok"], "remote": first["remote"], "restore_minutes": None,
             "note": f"Same outage as {first['damaged_sid']}; customers counted there", "method": "duplicate",
             "lat": info["lat"], "lon": info["lon"], "finding": f["finding"], "severity": f["severity"],
-            "load_mw": 0.0, "found_min": float(f.get("found_min") or 0.0), "same_outage_as": first["damaged_sid"]}
+            "load_mw": 0.0, "found_min": float(f.get("found_min") or 0.0), "same_outage_as": first["damaged_sid"],
+            "schedule": []}
 
 
 def damaged_findings(findings: list[dict]) -> list[dict]:
@@ -714,6 +781,8 @@ def _plan_restore_raw(findings: list[dict], variant: str | dict, order: list[str
             seen[i["parent"]] = pl
             plans.append(pl)
     for p in plans:
+        p["psr_customers"] = min(p["psr_customers"], p["customers"])
+        p["psr_residual"] = min(p["psr_residual"], p["residual_customers"], p["psr_customers"])
         p["psr_customers_est"] = p["psr_customers"]
         p["psr_customers_sampled"] = round(p["psr_customers"] / config.SAMPLE_SCALE)
         p["psr_residual_est"] = p["psr_residual"]
@@ -801,9 +870,51 @@ def _parts_for(info: dict, finding: dict) -> list[dict]:
             flag = "out of stock"
         elif (p["lead"] or 0) >= 12:
             flag = "long lead time"
-        out.append({"sid": sid, "name": p["name"], "qty": qty, "stock": int(p["stock"] or 0),
+        out.append({"sid": sid, "name": p["name"].replace("mm2", "mm\u00b2"), "qty": qty, "stock": int(p["stock"] or 0),
                     "lead_time_weeks": int(p["lead"] or 0), **({"flag": flag} if flag else {})})
     return out
+
+
+def _allocate_generators(wos: list[dict], gens: list[dict], var: dict) -> None:
+    """Deploy the whole fleet. The variant decides the ORDER: psr_first serves PSR clusters first (nearest
+    generators first), then the largest remaining blocks; min_cml serves the largest residual blocks first,
+    then PSR clusters, then the rest."""
+    free = {g["sid"]: g for g in gens}
+    given: dict[int, list[dict]] = {id(w): [] for w in wos}
+
+    def give(wo: dict, target_kva: float, cap: int) -> None:
+        cover = sum(float(g["kva"] or 0) for g in given[id(wo)])
+        near = sorted(free.values(), key=lambda g: haversine_km(wo["_lat"], wo["_lon"], g["lat"], g["lon"]))
+        for g in near:
+            if cover >= target_kva or len(given[id(wo)]) >= cap:
+                break
+            d = haversine_km(wo["_lat"], wo["_lon"], g["lat"], g["lon"])
+            given[id(wo)].append({"sid": g["sid"], "name": g["name"], "kva": g["kva"], "depot": g["depot_name"],
+                                  "eta_min": round(_road_min(d) + GEN_SETUP_MIN),
+                                  "on_site_min": round(float(wo.get("found_min") or 0) + _road_min(d)
+                                                       + GEN_SETUP_MIN)})
+            cover += float(g["kva"] or 0)
+            del free[g["sid"]]
+    psr_wos = sorted((w for w in wos if w.get("_residual") and w["psr_customers"] > 0),
+                     key=lambda w: -w["psr_customers"])
+    big_wos = sorted((w for w in wos if w.get("_residual")), key=lambda w: -w["_residual"])
+    psr_mode = var["weights"]["psr"] > var["weights"]["customers"]
+    plan = ([(psr_wos, "psr"), (big_wos, "res")] if psr_mode else [(big_wos, "res"), (psr_wos, "psr")])
+    for group, kind in plan:
+        for w in group:
+            need = (w["psr_customers"] if kind == "psr" else w["_residual"]) * ADMD_KW
+            give(w, need, MAX_GEN_PER_WO)
+    for w in big_wos:   # whatever is left is still deployed, to the largest blocks
+        give(w, float("inf"), 99)
+    for w in wos:
+        gl = given.get(id(w)) or []
+        if gl:
+            w["generator_cover_kva"] = round(sum(float(g["kva"] or 0) for g in gl))
+            w["generator_need_kva"] = round(w["_residual"] * ADMD_KW)
+            w["generator"] = {"sid": gl[0]["sid"], "name": gl[0]["name"]}
+            w["generators"] = gl
+        for k in ("_lat", "_lon", "_residual"):
+            w.pop(k, None)
 
 
 def plan_dispatch(findings: list[dict], restore_plan: dict, variant: str | dict, run_id: str = "R1",
@@ -817,7 +928,6 @@ def plan_dispatch(findings: list[dict], restore_plan: dict, variant: str | dict,
     plans.sort(key=lambda p: -(w["psr"] * p["psr_residual"] / 100.0 + w["customers"] * p["residual_customers"] / 1000.0))
     crews, gens = _crews(), _generators()
     busy: dict[str, float] = {}
-    free_kva = {g["sid"]: float(g["kva"] or 0) for g in gens}
     wos = []
     for n, p in enumerate(plans, 1):
         f, i = dam[p["damaged_sid"]], info[p["damaged_sid"]]
@@ -844,23 +954,6 @@ def plan_dispatch(findings: list[dict], restore_plan: dict, variant: str | dict,
                    default=0)
         if best:
             busy[best["sid"]] = cost(best) + dur
-        gen_list: list[dict] = []
-        # psr_first sizes generators for the PSR customers still off (nearest first); min_cml for the largest
-        # blocks of residual customers, so they compete for the same fleet
-        psr_mode = w["psr"] > w["customers"]
-        need = (p["psr_residual"] if psr_mode else p["residual_customers"]) * ADMD_KW
-        if need > 0:
-            cover = 0.0
-            for g in sorted((g for g in gens if free_kva[g["sid"]] > 0),
-                            key=lambda g: haversine_km(i["lat"], i["lon"], g["lat"], g["lon"])):
-                if cover >= need or len(gen_list) >= MAX_GEN_PER_WO:
-                    break
-                d = haversine_km(i["lat"], i["lon"], g["lat"], g["lon"])
-                gen_list.append({"sid": g["sid"], "name": g["name"], "kva": g["kva"], "depot": g["depot_name"],
-                                 "eta_min": round(_road_min(d) + GEN_SETUP_MIN),
-                                 "on_site_min": round(found + _road_min(d) + GEN_SETUP_MIN)})
-                cover += float(g["kva"] or 0)
-                free_kva[g["sid"]] = 0.0
         reason = (f"{f['finding'].replace('_', ' ')} ({f['severity']}) on {i['name'] or i['sid']}; "
                   + (f"same outage as {p['same_outage_as']}" if p.get("same_outage_as") else
                    f"{p['residual_customers']} customers stay off until repair")
@@ -875,12 +968,9 @@ def plan_dispatch(findings: list[dict], restore_plan: dict, variant: str | dict,
               "customers_off": p["residual_customers"], "reason": reason,
               "repair_done_min": round(cost(best) + dur + wait) if best else None, "found_min": found,
               "awaiting_parts": bool(wait)}
-        if gen_list:
-            wo["generator_cover_kva"] = round(sum(float(g["kva"] or 0) for g in gen_list))
-            wo["generator_need_kva"] = round(need)
-            wo["generator"] = {"sid": gen_list[0]["sid"], "name": gen_list[0]["name"]}
-            wo["generators"] = gen_list
+        wo["_lat"], wo["_lon"], wo["_residual"] = i["lat"], i["lon"], p["residual_customers"]
         wos.append(wo)
+    _allocate_generators(wos, gens, var)
     # act-now condition inspections for substation assets (not flown by drones)
     risk = risk_result or {}
     crews_sf = [c for c in crews if c["kind"] == "substation fitting"] or crews
@@ -902,7 +992,7 @@ def plan_dispatch(findings: list[dict], restore_plan: dict, variant: str | dict,
             "crew": {"sid": c["sid"], "name": c["name"]}, "depot": {"sid": c["depot"], "name": c["depot_name"]},
             "eta_min": round(acost(c)), "parts": [], "psr_customers": est, "psr_customers_est": est,
             "psr_customers_sampled": round(est / config.SAMPLE_SCALE), "customers_off": 0,
-            "reason": (it.get("action") or "Inspect before the storm arrives: ") + "; ".join(
+            "reason": (it.get("action") or "Inspect before the storm arrives.") + " " + " ".join(
                 (it.get("reasons") or [])[:2]), "repair_done_min": None, "found_min": 0.0,
                 "awaiting_parts": False, "item_id": it.get("id")})
     return {"variant": var["id"], "work_orders": wos,
@@ -928,14 +1018,19 @@ def variant_metrics(mission_plan: dict, findings: list[dict], restore_plan: dict
         t_fix = (w or {}).get("repair_done_min") or 480
         t_res = p["restore_minutes"]
         off += p["customers"]
-        lost = p["customers_restored"] * (t_res or 0) + p["residual_customers"] * t_fix
+        sched = p.get("schedule")
+        if sched is None:
+            sched = ([{"t": t_res, "customers": p["customers_restored"], "psr": p["psr_customers"] - p["psr_residual"]}]
+                     if p["customers_restored"] and t_res is not None else [])
+        lost = sum(x["customers"] * x["t"] for x in sched) + p["residual_customers"] * t_fix
         cml += lost
-        if p["customers_restored"] and t_res is not None and t_res <= 60:
-            r1h += p["customers_restored"]
-        if p["customers_restored"] and t_res is not None and t_res <= 180:
-            r3h += p["customers_restored"]
-        if p["customers_restored"] and t_res is not None and t_res <= PSR_HORIZON_MIN:
-            psr_prot += p["psr_customers"] - p["psr_residual"]
+        for x in sched:
+            if x["t"] <= 60:
+                r1h += x["customers"]
+            if x["t"] <= 180:
+                r3h += x["customers"]
+            if x["t"] <= PSR_HORIZON_MIN:
+                psr_prot += x["psr"]
         gens = (w or {}).get("generators") or []
         if gens and p["residual_customers"]:
             # customers carried by generators from the time they are on site (1.5 kVA each)

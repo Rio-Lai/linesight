@@ -299,10 +299,11 @@ def _primary_restorability(D, feeders: list[str], long_min: int = LONG_MIN) -> d
     radial = [r for r in rs if not r["partners"]]
     short = [r for r in rs if r["partners"] and not r["restorable"]]
     bad = sorted({p["primary"] for r in short for p in r["partners"] if not p["ok"]})
-    txt = f"{len(radial)} of {len(rs)} feeders radial (no normally-open point to another primary)"
+    txt = (f"{len(radial)} of {len(rs)} feeder{'s' if len(rs) != 1 else ''} radial "
+           "(no normally-open point to another primary)")
     if short:
         names = ", ".join(D["sub"][b]["name"].replace(" primary", "") + f" ({D['sub'][b]['headroom_mw']:+.1f} MW)" for b in bad[:3])
-        txt += f"; {len(short)} more have back-feed partners without enough headroom: {names}"
+        txt += f"; {len(short)} more {'has' if len(short) == 1 else 'have'} back-feed partners without enough headroom: {names}"
     ok = [r for r in rs if r["restorable"]]
     txt += f"; {len(ok)} can be back-fed in about {round(sum(r['minutes'] for r in ok)/len(ok)) if ok else 0} min."
     return {"share_long": share_long, "minutes": minutes, "text": txt}
@@ -410,7 +411,7 @@ def _span_item(D, seg: dict, gust: float, t_hit: float | None) -> dict | None:
     p, factors = span_probability(D, seg, gust)
     b = _beyond(D, seg)
     cust = b["customers"]
-    psr_est = b["psr"] * config.SAMPLE_SCALE
+    psr_est = min(b["psr"] * config.SAMPLE_SCALE, cust)   # an estimate cannot exceed the customers it belongs to
     rf = restorability(D, line["sid"])
     money = _money(D, p, cust, b["sample_n"], b["sample_dom"], "span",
                    share_over_12h=0.0 if rf["restorable"] else 1.0, minutes_off=rf["minutes"])
@@ -508,7 +509,7 @@ def _n1_item(D, primary: str, gmap) -> dict | None:
     feeders = D["primary_feeders"].get(primary, [])
     sec = [e for f in feeders for e in D["sec_by_feeder"].get(f, [])]
     n_s, dom, psr = (sum(e[k] for e in sec) for k in ("n", "dom", "psr"))
-    psr_est = psr * config.SAMPLE_SCALE
+    psr_est = min(psr * config.SAMPLE_SCALE, cust)
     cable_weak = any(w["seg"]["type"] == "cable" for x in st for w in x["weak"])
     # an underground section needs a joint or section replacement: a longer repair than overhead
     rest = _primary_restorability(D, feeders, 1200 if cable_weak else LONG_MIN)
@@ -527,7 +528,7 @@ def _n1_item(D, primary: str, gmap) -> dict | None:
             if w["alarms"]:
                 a = w["alarms"][0]
                 reasons.append(f"Section {seg['name']} ({seg['sid']}, {seg['type']}) on {c['sid']} has a {a['measure']} alarm: "
-                               f"{a['val']:g} against a {a['thr']:g} threshold since {a['since']}; health index "
+                               f"{_alarm_vals(a)} since {a['since']}; health index "
                                f"{seg['health_index']:.1f} ({seg['hi_band']}).")
             else:
                 reasons.append(f"Section {seg['name']} ({seg['sid']}) on {c['sid']} is end of life: health index "
@@ -606,7 +607,7 @@ def _asset_item(D, primary: str, tsid: str, gmap) -> dict | None:
     sec = [e2 for f in feeders for e2 in D["sec_by_feeder"].get(f, [])]
     n_s, dom, psr = (sum(e2[k] for e2 in sec) for k in ("n", "dom", "psr"))
     psr_c = int(round(psr * frac))
-    psr_est = psr_c * config.SAMPLE_SCALE
+    psr_est = min(psr_c * config.SAMPLE_SCALE, cust)
     money = _money(D, p, cust, n_s, dom, "primary_asset")
     reasons = []
     if ev["hi5"]:
@@ -614,7 +615,7 @@ def _asset_item(D, primary: str, tsid: str, gmap) -> dict | None:
     else:
         reasons.append(f"{t['name']} ({tsid}) health index {t['hi']:.1f} ({t['band']}), installed {t['yr']}.")
     for a in ev["alarms"]:
-        reasons.append(f"Sensor alarm: {a['measure']} {a['val']:g} against a {a['thr']:g} threshold"
+        reasons.append(f"Sensor alarm: {a['measure']} {_alarm_vals(a)}"
                        + (f" since {a['since']}" if a["since"] else "") + ".")
     h = ev["t"]["history"]
     if ev["rising"]:
@@ -649,6 +650,17 @@ def _asset_item(D, primary: str, tsid: str, gmap) -> dict | None:
 # --------------------------------------------------------------------------------------------- public API
 def _gmap(watch_result: dict) -> dict[str, tuple[float, float | None]]:
     return {s["sid"]: (float(s.get("gust_ms", THRESHOLD)), s.get("t_hit")) for s in watch_result.get("segments", [])}
+
+
+def _alarm_vals(a: dict) -> str:
+    """'4,100 pC against a threshold of 2,500 pC'."""
+    u = f" {a['unit']}" if a.get("unit") else ""
+    return f"{a['val']:,g}{u} against a threshold of {a['thr']:,g}{u}"
+
+
+def sup(text: str) -> str:
+    """Typographic units for display."""
+    return text.replace("mm2", "mm\u00b2").replace(" in2", " in\u00b2")
 
 
 def _wo_text(D, sid: str) -> str:
@@ -686,7 +698,7 @@ def _flag(D, it: dict) -> None:
             flags.append("alarm")
             sk = sg["skipped_inspections"]
             action = ("Book an urgent condition inspection and oil sample" +
-                      (f"; {sk} inspections at the site were skipped." if sk else ".") + _wo_text(D, t))
+                      (f"; {sk} inspection{'s' if sk != 1 else ''} at the site {'were' if sk != 1 else 'was'} skipped." if sk else ".") + _wo_text(D, t))
         if sg["hi_band"] == "HI5":
             flags.append("hi5")
     it["flags"] = flags
@@ -726,6 +738,9 @@ def all_candidates(watch_result: dict) -> list[dict]:
                 items.append(it)
     for it in items:
         _flag(D, it)
+        it["reasons"] = [sup(r) for r in it["reasons"]]
+        it["title"] = sup(it["title"])
+        it["action"] = sup(it.get("action") or "")
     items.sort(key=lambda i: -i["score"])
     return items
 
