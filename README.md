@@ -23,7 +23,8 @@ side and approves one, which merges it into the TuringDB graph with a full audit
 | **Restore** | Claude Haiku 5.5 | For damaged spans: back-feed through normally-open points, checks the receiving primary's headroom, proposes a switching plan | back-feed options, restore plan |
 | **Dispatch** | Claude Haiku 5.5 | Nearest suitable crew and depot, spare-part stock and lead time, mobile generators for PSR customers; drafts work orders | crews, parts, generators |
 
-Deterministic tools do all the maths; the agents choose what to inspect, rank, justify and explain. If the API is slow
+Deterministic tools do all the maths; the agents choose what to inspect, rank, justify and explain. Each plan's
+planner optimises its own objective exactly, so an agent can reorder work only where that doesn't make its plan worse. If the API is slow
 or fails, each agent falls back to its deterministic result and the feed says so.
 
 **Controller.** Each plan variant ("Protect vulnerable customers first" vs "Minimise customer minutes lost") is written
@@ -52,13 +53,24 @@ uv sync
 scripts/dev.sh                          # API + web app on http://127.0.0.1:8000
 ```
 
-Open http://127.0.0.1:8000 and press **Run storm**. **Replay** (default) plays a recorded live run with its real
-agent output, paced to about 90 s, so the demo never waits on API latency; **Live** runs the agents now (about 65 s).
-Approve does a real TuringDB write in both modes.
+Open http://127.0.0.1:8000 and press **Run storm**.
+
+- **Replay** (default) plays a recorded live run with its real agent output, re-timed by phase so the agents finish
+  in about 80 s and the human's choice fits inside 100 s. **Presenter** mode (on by default) captions each phase,
+  switches to the tab that matters and opens the top risk's knock-on path; **Pause** / **Step** (Space / →) hold or
+  advance the story on the server, so the clock and the TuringDB writes stay in step.
+- **Live** runs the agents now (about 65 s). **Draw storm** (live only) lets you click your own storm track.
+- **Approve** (two clicks) does a real TuringDB write in both modes: it submits that plan's change into main and
+  deletes the other.
+- `VOICEOVER.md` is a timed narration script for a 2-minute recording of the replay.
 
 URL options: `?autorun=1` starts a run on load; `?mock=1` runs a scripted offline event stream (UI development only).
 
-Tests: `uv run pytest -q` (47 tests; no API calls; write-back tests use unsubmitted changes and delete them).
+Tests: `uv run pytest -q` (58 tests; no API calls; write-back tests use unsubmitted changes and delete them).
+
+Housekeeping: each run leaves its two plan changes open until one is approved. `scripts/cleanup_changes.py` lists the
+unsubmitted changes that contain Linesight's own nodes (never anyone else's); add `--delete` to remove them. Run it
+before starting the server.
 
 ## How it is built
 
