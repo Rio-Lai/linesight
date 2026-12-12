@@ -161,3 +161,34 @@ Score = n/4 with evidence per scenario. Prompts and code never name these scenar
 Each milestone: Opus reviewer (medium effort) checks against this plan before the commit.
 Scope cuts if a milestone slips 20 min, in order: Dispatch generators, eval mode, real-network layer.
 Never cut: visuals, demo replay.
+
+## Agent interface (agents/base.py, owned by builder A; everyone codes against this)
+
+```python
+@dataclass
+class Tool:
+    name: str; description: str; input_schema: dict; fn: Callable[..., Any]   # fn(**input) -> JSON-able
+
+@dataclass
+class AgentResult:
+    final: dict | None        # the input of the agent's `submit_*` tool call (its structured answer)
+    text: str                 # last assistant text, if any
+    tool_calls: list[dict]    # [{tool, input, ms}]
+    used_fallback: bool       # True if the API failed and `fallback()` produced `final`
+
+def run_agent(*, agent: str, model: str, effort: str, system: str, user: str, tools: list[Tool],
+              submit: Tool, emit: Callable[[dict], None], fallback: Callable[[], dict] | None = None,
+              max_turns: int = config.AGENT_MAX_TURNS) -> AgentResult
+```
+The agent finishes by calling its `submit` tool (strict schema); the loop stops there. `emit` receives event dicts
+without `seq`/`t` (the bus adds them): `agent.status` on start/each tool/done, `agent.log` for each tool call
+(`kind: tool_call`, with the Cypher when the tool ran one), each short reasoning text (`kind: thought`), and the
+decision (`kind: decision`, with `why`). No API key, API error or turn limit → `fallback()` (deterministic), logged as
+`kind: fallback`.
+
+Agent modules, each with `run(..., emit) -> dict` returning the event payload shapes above:
+`watch.run(storm, emit)`, `risk.run(watch_result, emit)`, `mission.run(risk_result, variant, emit)`,
+`restore.run(findings, variant, emit)`, `dispatch.run(findings, restore_plan, variant, emit)`.
+Deterministic `planning.simulate_findings(mission_plan, risk_result) -> list[finding]` sits between Mission and Restore
+(seeded, so a replay and a live run agree).
+Variants: `config.VARIANTS` (`psr_first`, `min_cml`) with weights.
