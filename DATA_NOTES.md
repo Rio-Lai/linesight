@@ -31,7 +31,7 @@ Supply edges point upstream (`FED_FROM`); a blast radius walks them backwards. `
 | Enterprise layer: `Agent`/`AgentAction` (none yet), `ProcessStep` (e.g. `fr_backfeed`, `veg_prioritise`), `Role`, `Employee`, `Control`, `Regulation` | write-back targets | writeback.py |
 | Ownership, flexibility, connections, cyber, PPAs | other stories | not used |
 
-## Findings from probing (14:20)
+## Findings from probing (14:15)
 - **Every substation has lat/lon** (GSP, BSP, primary and secondary), as do generation sites and depots. The brief
   expected most substations without coordinates; we keep a centroid-of-segments fallback in network.py anyway.
 - Segments are points, not polylines. Lines are drawn as the parent's upstream substation followed by its spans in `seq`.
@@ -43,7 +43,7 @@ Supply edges point upstream (`FED_FROM`); a blast radius walks them backwards. `
   OHL, OHL. Pershore primary (52.12, -2.08): 4 skipped inspections, T2 HI5.
 - 784 overhead spans have secondaries teed from them (195,840 customers).
 
-## Versioning (tested 14:25, in unsubmitted changes only; main untouched)
+## Versioning (tested 14:14, in unsubmitted changes only; main untouched)
 - `new_change()` returns an int id; only one change per client at a time (`checkout("main")` before opening another).
 - Several changes can be open at once and are isolated from each other and from main.
 - Changes are server-side: a second client can `checkout(change_id)` and see the same writes.

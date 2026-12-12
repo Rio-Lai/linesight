@@ -18,6 +18,6 @@
 
 ## Log
 - 14:13 started; read building-agents.md, enterprise-layer.md, energy_grid README + queries, TuringDB skill, kit README.
-- 14:25 versioning API tested in throwaway changes (deleted afterwards). Main untouched.
+- 14:14 versioning API tested in throwaway changes (deleted afterwards). Main untouched.
 - 14:19 Milestone 0 committed and pushed to a private GitHub repo (storm-desk).
 - 14:20 Shared foundation (config, db, geo, agent interface) committed; four builders launched.
