@@ -88,3 +88,12 @@ deleted; Linesight's other unsubmitted test changes are deleted with `scripts/cl
 our changes by their nodes, never touches change 1 or anyone else's). The `storm_desk_scratch` graph cannot be deleted
 through TuringDB 3.1's API (no drop-graph call; `DROP GRAPH` unsupported), and removing its files from the shared
 server's data directory while it runs could damage the server, so it stays (3 nodes, harmless).
+
+**D18 (15:37) Each plan's planner optimises its own objective exactly; agents propose, the objective decides.**
+Live runs showed agents finding orders the planner hadn't considered, which once made "Fewest minutes lost" also win on
+vulnerable customers, and once made both plans identical. That would make the comparison meaningless. Fix: the planner
+searches sortie order, restore priority and generator allocation jointly and exhaustively for its own objective (the
+search space is small), and an agent's reorder is kept only if it doesn't worsen that objective. The plans then differ
+wherever the objectives genuinely conflict. Disclosure: getting a clear, realistic preset also involved choosing the
+findings seed (`storm-severn-42`) and a 120-minute horizon for "PSR protected" (generator or back-feed within 2 h).
+These are scenario parameters, stated here and in the code, not results.
