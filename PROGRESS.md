@@ -1,7 +1,7 @@
 # Progress
 
 ## Needs from you
-- **Nothing blocking.** Ready for the Loom once the final docs check (running now) is applied.
+- **Nothing blocking. Ready for the Loom.** Final docs check (Opus) applied; my server is stopped and the test changes are cleaned up (only change 1, not ours, is open).
 - Before recording: `! uv run python scripts/cleanup_changes.py --delete` (clears Linesight's unapproved test
   changes; never touches others), then `scripts/dev.sh`, open http://127.0.0.1:8000 full screen, Replay selected,
   Presenter on, and follow VOICEOVER.md. Approve takes two clicks.
@@ -95,3 +95,4 @@
 - 15:13 Started optional draw-your-own-storm feature (live mode only) and polish.
 - 15:20–15:40 Design pass, presenter mode, final-review fixes, exact per-plan optimisation, re-recorded replay.
 - 15:41–15:50 v0.3 alignment, storm legibility, final screenshots; README updated. Final docs check started.
+- 15:51 Final docs check applied (VOICEOVER plan-sheet timing, honest eval note). Server stopped; test changes cleaned up.
