@@ -16,7 +16,7 @@
   energy_grid's history. I plan to do **one rehearsal approval** during the replay recording (~15:30) so the demo's
   merge is not its first. Say no if you'd rather the first merge be the live one.
 
-## Status (15:43)
+## Status (15:41)
 - Rehearsal approval done through the new UI (change #88 → commit 5ea776c7b075), on top of your 15:06 one. The merge
   path, audit read-back and the run-scoped audit tab all work.
 - Plans now differ on merit and can't be contradicted by an agent: each plan's planner optimises its own objective
