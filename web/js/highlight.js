@@ -40,6 +40,7 @@ export function createBeacons(map, idx) {
   const beamGeo = new THREE.CylinderGeometry(5, 5, 1, 10, 1, true);
   const byId = new Map();
   let points = null;
+  let fade = 1;
 
   function add(item) {
     if (byId.has(item.id)) return byId.get(item.id);
@@ -72,19 +73,21 @@ export function createBeacons(map, idx) {
     add,
     has: (id) => byId.has(id),
     pos: (id) => byId.get(id) && { x: byId.get(id).x, z: byId.get(id).z },
+    setFade(f) { fade = f; for (const b of beams) b.core.material.opacity = f; },
     select(id) { for (const b of beams) b.sel = b.item.id === id; },
     update(dt, now) {
       const t = now / 1000;
       for (const b of beams) {
         const age = Math.min(1, (now - b.born) / 700);
         const boost = b.sel ? 1.7 : 1;
-        b.beam.material.opacity = (0.14 + 0.08 * Math.sin(t * 2.4 + b.x)) * age * (b.sel ? 1.6 : 1);
+        const act = b.sel || b.item.rank <= 3;
+        b.beam.material.opacity = (0.14 + 0.08 * Math.sin(t * 2.4 + b.x)) * age * (b.sel ? 1.6 : act ? 1 : 0.6) * fade;
         b.beam.scale.y = (b.sel ? 1.25 : 1) * (b.beam.position.y * 2) * age || 1;
         for (const r of b.rings) {
           const k = (t * 0.6 + r.off) % 1;
-          const s = (14 + b.size * boost * k) * age;
+          const s = (14 + b.size * boost * (act ? 1 : 0.6) * k) * age;
           r.mesh.scale.set(s, 1, s);
-          r.mesh.material.opacity = 0.5 * (1 - k) * age;
+          r.mesh.material.opacity = (act ? 0.5 : 0.22) * (1 - k) * age * fade;
         }
       }
     },

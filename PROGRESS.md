@@ -7,6 +7,11 @@
   Presenter on, and follow VOICEOVER.md. Approve takes two clicks.
 - FYI: the `storm_desk_scratch` graph stays on the TuringDB server (no API to delete it; D17).
 
+## Status (16:52): final polish round in progress (hard stop 17:30)
+- Your 11 polish points from the PDF are split across four Sonnet builders: A (drones and findings timing, points 1–2),
+  B (presenter pacing, timeline, voice; points 3, 9, 11), C (legend, map controls, panel tabs, tidy; 4, 7, 8, 10),
+  D (real-network layer, map clarity; 5–6). After that, an Opus reviewer steps through the replay's motion and timing.
+
 ## Status (15:52): ready for the Loom
 - All milestones done; feature work stopped at ~15:50 (freeze was 17:00).
 - Demo: Replay plays a recorded live run (no fallbacks, 190 TuringDB queries) re-timed so the agents finish by ~80 s;

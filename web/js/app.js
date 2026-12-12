@@ -1,5 +1,6 @@
 // Linesight (by RealityUAV): wires the map, layers, panels and the SSE event stream together.
 import { createMap } from "../kit/map.js";
+import { createVoice } from "./voice.js";
 import { initTheme, setTheme } from "../kit/theme.js";
 import { toast } from "../kit/ui.js";
 import * as api from "./api.js";
@@ -14,7 +15,10 @@ import { createDraw } from "./draw.js";
 import { createGraphView } from "./graphview.js";
 import { createRiskPanel, createRightPanel, showEval, hhmm } from "./panels.js";
 import { createRealnet } from "./realnet.js";
+import { createDeclutter } from "./declutter.js";
 import { createTimeBar } from "./timebar.js";
+import { createLegend } from "./legend.js";
+import { createMapControls, initFolds } from "./mapctl.js";
 
 const $ = (s) => document.querySelector(s);
 const q = new URLSearchParams(location.search);
@@ -79,7 +83,7 @@ const right = createRightPanel(document.body, {
 async function refreshAudit() {
   try { right.setAudit(await api.getAudit()); } catch (e) { console.warn("audit", e); }
 }
-const realnet = createRealnet(map, $("#realCard"), api.getRealnet);
+const realnet = createRealnet(map, $("#realCard"), api.getRealnet, { director, fade: (f) => { netLayer.setOpacity(f); beacons.setFade(f); } });
 
 function itemPoints(item) {
   const pts = (item.sids ?? []).map((s) => idx.resolve(s)).filter(Boolean);
@@ -146,9 +150,10 @@ api.on("mission.plan", (ev) => {
 });
 api.on("drone.finding", (ev) => {
   if (missionVariant && ev.variant && ev.variant !== missionVariant) return;
-  const p = drones.onFinding(ev);
-  if (p && ev.severity === "high") director.point(p, 2600);
+  drones.onFinding(ev); // queued: shown (and the camera nudged) when the drone reaches the span
 });
+drones.onReveal((p) => director.point(p, 2600));
+api.on("plan.variant", (ev) => { if (ev.variant?.id) drones.setVariantName(ev.variant.id, ev.variant.name); });
 let opsR = null, opsD = null;
 api.on("restore.plan", (ev) => { right.setRestore(ev); opsR ??= ev.variant ?? "x"; if ((ev.variant ?? "x") === opsR) ops.onRestore(ev); });
 api.on("dispatch.plan", (ev) => { right.setDispatch(ev); opsD ??= ev.variant ?? "x"; if ((ev.variant ?? "x") === opsD) ops.onDispatch(ev); });
@@ -177,12 +182,24 @@ api.on("agent.log", (ev) => { if (ev.kind === "tool_result") { const n = Number(
 
 // ---- presenter mode: captions, panels and camera follow story.phase
 const cap = $("#caption");
-let capTimer = null;
-function caption(text) {
+let capTimer = null, capShownAt = 0, capHold = 0, capLatest;
+function paintCaption(text) {
   clearTimeout(capTimer);
   cap.classList.remove("show");
-  capTimer = setTimeout(() => { cap.textContent = text ?? ""; if (text && presenter) cap.classList.add("show"); }, 220);
+  capTimer = setTimeout(() => {
+    cap.textContent = text ?? "";
+    if (text && presenter) cap.classList.add("show");
+    capShownAt = performance.now();
+    capHold = text ? Math.max(3500, (String(text).trim().split(/\s+/).length / 2.5) * 1000) : 0;
+  }, 220);
 }
+function caption(text) {   // a caption stays up >= max(3.5 s, words/2.5 s); a newer one waits (latest wins)
+  const wait = capShownAt + capHold - performance.now();
+  clearTimeout(capQ);
+  if (wait > 0 && text) { capLatest = text; capQ = setTimeout(() => paintCaption(capLatest), wait); }
+  else paintCaption(text);
+}
+let capQ = null, pathTimer = null;
 api.on("story.phase", (ev) => {
   if (clock.stepping) { clock.paused = true; clock.stepping = false; syncPause(); }
   caption(ev.caption);
@@ -190,7 +207,8 @@ api.on("story.phase", (ev) => {
   const ph = ev.phase;
   if (["storm", "watch", "risk", "risk_top", "mission", "findings", "restore", "dispatch"].includes(ph)) right.showTab("agents");
   if (ph === "storm") director.storm(storm.state);
-  if (ph === "risk_top" && ev.item_id) { risk.select(ev.item_id, false); }
+  clearTimeout(pathTimer);
+  if (ph === "risk_top" && ev.item_id) { risk.select(ev.item_id, false); pathTimer = setTimeout(() => { if (!graph.isPinned()) graph.hide(); }, 8000 / SPEED); }
   if (ph === "mission" && !graph.isPinned()) graph.hide();
   if (ph === "plans") { right.showTab("plans"); compare.open(); director.overview(); }
   if (ph === "approved") { right.showTab("audit"); refreshAudit(); }
@@ -219,10 +237,19 @@ async function ctl(action) {
 pauseBtn.addEventListener("click", () => ctl(clock.paused ? "resume" : "pause"));
 stepBtn.addEventListener("click", () => ctl("step"));
 addEventListener("keydown", (e) => {
+  if (e.code === "Space" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? "") && !document.activeElement?.isContentEditable) {
+    e.preventDefault(); e.stopPropagation();   // never "click" a focused button
+    if (!pauseBtn.hidden && !e.repeat) ctl("step");
+    return;
+  }
   if (pauseBtn.hidden || /INPUT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName ?? "")) return;
-  if (e.code === "Space") { e.preventDefault(); ctl(clock.paused ? "resume" : "pause"); }
+  if (e.code === "KeyP") { e.preventDefault(); ctl(clock.paused ? "resume" : "pause"); }
   if (e.code === "ArrowRight") { e.preventDefault(); ctl("step"); }
-});
+}, true);
+const voice = createVoice({ btn: $("#voiceBtn"), step: () => window.sdStep(), toast });
+api.on("run.started", () => voice.reset());
+api.on("story.phase", (ev) => voice.onPhase(ev.phase));
+window.sdStep = () => { if (!pauseBtn.hidden) ctl("step"); };
 
 function resetAll() {
   opsR = opsD = null; missionSeen = false; clearTimeout(tourTimer); qAcc = qStat = 0; $("#qn").textContent = "0"; cap.classList.remove("show");
@@ -269,33 +296,16 @@ $("#realBtn").addEventListener("click", (e) => {
   e.currentTarget.classList.toggle("on", on);
   realnet.set(on);
   if (on) compare.close();
-  if (on) director.focus({ x: -1850, z: -600 }, 9000);
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#modal").hidden = true; });
-for (const [id, cls, side] of [["#foldL", "lp-off", "l"], ["#foldR", "rp-off", "r"]]) {
-  $(id).addEventListener("click", () => {
-    const off = document.documentElement.classList.toggle(cls);
-    $(id).textContent = (side === "l") === off ? "›" : "‹";
-    if (side === "r") $(id).textContent = off ? "‹" : "›";
-    if (side === "l") $(id).textContent = off ? "›" : "‹";
-  });
-}
+initFolds();
+createMapControls(document.body, { map, idx, director });
+createLegend(document.body, { presenter: () => presenter, clock });
 
 // ---------------------------------------------------------------- frame loop
 let gustShown = 0, playT = 0, colT = 0;
 const labelBox = $("#stage").querySelector(".gk-labels");
-function declutter() {
-  const els = [...labelBox.children].filter((e) => e.style.display !== "none" && getComputedStyle(e).visibility !== "hidden");
-  const pr = (e) => (e.classList.contains("play") ? 0 : e.classList.contains("sd-find") ? 1 : e.classList.contains("sd-hub") ? 2 : 3);
-  els.sort((a, b) => pr(a) - pr(b));
-  const placed = [];
-  for (const e of els) {
-    const r = e.getBoundingClientRect();
-    const hit = placed.some((p) => r.left < p.right + 2 && r.right > p.left - 2 && r.top < p.bottom + 1 && r.bottom > p.top - 1);
-    e.classList.toggle("sd-skip", hit);
-    if (!hit) placed.push(r);
-  }
-}
+const declut = createDeclutter(labelBox);
 function playSet() {
   const s = new Set();
   const add = (sid) => { if (idx.subs.has(sid)) s.add(sid); };
@@ -320,7 +330,8 @@ map.onFrame((dt, now) => {
   netLayer.setFar(d > 9000);
   netLayer.setVeryFar(d > 30000);
   netLayer.setNear(d < 3500);
-  if ((colT += dt) > 0.25) { colT = 0; declutter(); }
+  netLayer.setZoom(d);
+  if ((colT += dt) > 0.25) { colT = 0; declut.run(); }
   if ((playT += dt) > 0.5) { playT = 0; netLayer.setPlay(playSet()); }
 });
 

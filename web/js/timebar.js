@@ -4,10 +4,10 @@ import { AGENTS, hhmm } from "./panels.js";
 export function createTimeBar(el, onFollow) {
   el.innerHTML = `<div class="tb-row"><div class="tb-clock"><b>03:00</b><span>14 Dec</span></div>
     <div class="tb-mid"><div class="tb-track"><i class="tb-fill"></i><i class="tb-dot"></i></div>
+    <div class="tb-pips">${AGENTS.map((a) => `<span class="a-${a}" data-a="${a}">${a}</span>`).join("")}<span class="a-controller" data-a="controller">approve</span></div>
     </div>
     <div class="tb-gust"><b>–</b><span>peak gust m/s</span></div>
-    <button class="gk-btn on tb-follow" aria-pressed="true">Follow story</button></div>
-    <div class="tb-pips">${AGENTS.map((a) => `<span class="a-${a}" data-a="${a}">${a}</span>`).join("")}<span class="a-controller" data-a="controller">approve</span></div>`;
+    <button class="gk-btn on tb-follow" aria-pressed="true">Follow story</button></div>`;
   const q = (s) => el.querySelector(s);
   const clock = q(".tb-clock b"), fill = q(".tb-fill"), dot = q(".tb-dot"), gust = q(".tb-gust b"), btn = q(".tb-follow");
   btn.addEventListener("click", () => onFollow(btn.getAttribute("aria-pressed") !== "true"));

@@ -152,10 +152,10 @@ export function createNetLayer(map, net, idx) {
   // ---- substations, depots, NOPs ----
   const subs = [...idx.subs.values()];
   const kindOf = (k) => (k === "gsp" ? 0 : k === "bsp" ? 1 : 2);
-  addMarkers(map, subs.filter((s) => s.kind === "primary"), { color: "--ink", size: 7, y: 44, shape: "circle" });
+  const primDots = addMarkers(map, subs.filter((s) => s.kind === "primary"), { color: "--ink", size: 7, y: 44, shape: "circle" });
   addMarkers(map, subs.filter((s) => s.kind === "bsp"), { color: "--ink", size: 11, y: 46, shape: "square" });
   addMarkers(map, subs.filter((s) => s.kind === "gsp"), { color: "--ink", size: 15, y: 48, shape: "square" });
-  addMarkers(map, [...idx.nops.values()], { color: "--muted", size: 7, y: 20, shape: "ring" });
+  const nopDots = addMarkers(map, [...idx.nops.values()], { color: "--muted", size: 7, y: 20, shape: "ring" });
   addMarkers(map, [...idx.depots.values()], { color: "--accent", size: 13, y: 22, shape: "diamond" });
   const labelEls = [];
   for (const s of subs.sort((a, b) => kindOf(a.kind) - kindOf(b.kind))) {
@@ -192,8 +192,28 @@ export function createNetLayer(map, net, idx) {
     }
   }
 
+  // opacity / width are the product of: story dim, "fade" (real network on) and a zoom factor (11 kV / 33 kV thin out when far)
+  const st = { dim: false, fade: 1, zoom: 1 };
+  const baseOp = (g) => (g.tier === "t11" ? 0.95 : 1);
+  function applyLook() {
+    const z = st.zoom;
+    for (const g of groups.values()) {
+      const tz = g.tier === "t11" ? 0.4 + 0.6 * z : g.tier === "t33" ? 0.7 + 0.3 * z : 1;
+      const wz = g.tier === "t11" ? 0.55 + 0.45 * z : g.tier === "t33" ? 0.8 + 0.2 * z : 1;
+      g.mat.opacity = baseOp(g) * tz * (st.dim ? 0.2 : 1) * st.fade;
+      g.mat.linewidth = TIER[g.tier].w * wz;
+    }
+    primDots.material.opacity = (0.25 + 0.75 * z) * st.fade;
+    nopDots.material.opacity = z * st.fade;
+    nopDots.visible = z > 0.15;
+  }
+  let lastZ = -1;
   const api = {
     root,
+    /** 0..1 opacity of the whole fictional network (dims it while the real network is shown) */
+    setOpacity(f) { st.fade = f; applyLook(); labelLayer?.style.setProperty("opacity", f < 1 ? String(Math.max(0.15, f)) : ""); },
+    /** camera distance -> zoom factor (0 far .. 1 close) */
+    setZoom(dist) { const z = Math.min(1, Math.max(0, (22000 - dist) / 17000)); if (Math.abs(z - lastZ) > 0.01) { lastZ = z; st.zoom = z; applyLook(); } },
     hits: () => hits.length,
     reset() {
       for (const [, slot] of segSlot) paint(slot, 0);
@@ -218,7 +238,7 @@ export function createNetLayer(map, net, idx) {
       }
       if (work) flush();
     },
-    setDim(on) { for (const g of groups.values()) g.mat.opacity = on ? 0.2 : g.tier === "t11" ? 0.95 : 1; },
+    setDim(on) { st.dim = on; applyLook(); },
     setFar(far) { labelLayer?.classList.toggle("far", far); },
     setPlay(set) { for (const e of labelEls) e.classList.toggle("play", set.has(e.dataset.sid)); },
     setNear(f) { labelLayer?.classList.toggle("near", f); },

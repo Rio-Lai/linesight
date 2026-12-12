@@ -26,7 +26,8 @@
     <button id="pill" class="sd-pill" hidden>2 plans awaiting approval</button>
     <span class="gk-seg" id="modeSeg" role="group" aria-label="Mode"><button class="gk-btn on" data-mode="replay">Replay</button><button class="gk-btn" data-mode="live">Live</button></span>
     <button class="gk-btn sd-hb" id="presBtn" aria-pressed="true" title="Presenter mode: captions and the panels follow the story">Presenter</button>
-    <button class="gk-btn sd-hb" id="pauseBtn" hidden>Pause</button><button class="gk-btn sd-hb" id="stepBtn" hidden>Step</button>
+    <button class="gk-btn sd-hb" id="voiceBtn" aria-pressed="false" title="Voice: advance the story when the narration cue is heard (Chrome mic)">Voice</button>
+    <button class="gk-btn sd-hb" id="pauseBtn" hidden title="Pause / resume (P)">Pause</button><button class="gk-btn sd-hb" id="stepBtn" hidden title="Advance one story phase (Space)">Step</button>
     <button class="gk-btn sd-hb sd-drawbtn" id="drawBtn" hidden>Draw storm</button>
     <button id="runBtn" class="sd-run">Run storm</button>
     <button class="gk-btn sd-hb" id="evalBtn">Eval</button>
@@ -40,7 +41,7 @@
 <div id="tb" class="sd-timebar"></div>
 <section id="sheet" class="sd-sheet" hidden></section>
 <div id="banner" class="sd-banner" hidden></div>
-<button id="foldL" class="sd-fold l" aria-label="Collapse risk panel">‹</button><button id="foldR" class="sd-fold r" aria-label="Collapse agents panel">›</button>
+<button id="foldL" class="sd-fold l" aria-label="Collapse risk panel"></button><button id="foldR" class="sd-fold r" aria-label="Collapse agents panel"></button>
 <div id="caption" class="sd-caption"></div>
 <div id="modal" class="sd-modal" hidden></div>
 <div id="loading" class="sd-loading" hidden><div><b>Waiting for the Linesight server</b><small>GET /api/network</small></div></div>
