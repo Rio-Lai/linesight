@@ -74,3 +74,17 @@ comfortably. Eval reports the agent's score next to the deterministic baseline's
 (probability rising with p_fail). The seed was chosen so the preset run shows a realistic mix (some back-feedable
 feeders, some radial), which makes the restore and dispatch steps meaningful. It is scenario design, stated openly,
 not a tuned result.
+
+**D16 (15:22) Design pass to match RealityUAV Grid Ops v0.3, plus a presenter mode for the replay.** (Controller's
+instruction, with their v0.3 screenshot as the target.) Smaller scale, sans for text with mono only for labels and
+numbers, one ranked risk list with "Act now" as a tag, calmer map with labels only where things are happening. Presenter
+mode: the backend emits `story.phase` events with one-line captions in live and replay runs; replay is re-timed per
+phase to ~100 s (fits a 2-minute video with intro and outro) and can be paused and stepped phase by phase; the UI
+follows the phases (switches tabs, opens the top risk's knock-on path). Pause/step is server-side so the UI and the
+TuringDB writes stay in one timeline.
+
+**D17 (15:22) Clean-up of test changes, and the scratch graph stays.** With the controller's OK: changes 8 and 9
+deleted; Linesight's other unsubmitted test changes are deleted with `scripts/cleanup_changes.py --delete` (identifies
+our changes by their nodes, never touches change 1 or anyone else's). The `storm_desk_scratch` graph cannot be deleted
+through TuringDB 3.1's API (no drop-graph call; `DROP GRAPH` unsupported), and removing its files from the shared
+server's data directory while it runs could damage the server, so it stays (3 nodes, harmless).
