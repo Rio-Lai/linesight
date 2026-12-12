@@ -1,0 +1,18 @@
+[project]
+name = "storm-desk"
+version = "0.1.0"
+description = "Storm Desk: AI agents for storm response on a fictional grid, with a human controller in charge"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.20.0",
+    "fastapi>=0.168.0",
+    "pytest>=9.2.0",
+    "python-dotenv>=1.2.4",
+    "sse-starlette>=3.7.1",
+    "turingdb>=3.1",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
