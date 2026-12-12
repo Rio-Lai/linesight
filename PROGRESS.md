@@ -49,3 +49,4 @@
 - 14:41 First full live run: 64 s, no fallbacks; found a variant metrics anomaly, fixed thread-shared state.
 - 14:44 Eval mode; vegetation recurrence signal; second live run clean. Committed.
 - 14:48 Frontend review (Opus) started.
+- 14:56 Frontend review: feed blank (undefined function from an untested last tweak), live variants nearly identical, eval modal and graph path unreadable, 1280×800 overflow. Fixes dispatched to C (UI) and D (variant guard, more Cypher). New rule: screenshots after the final change before any commit.
