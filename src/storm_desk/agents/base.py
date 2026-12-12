@@ -179,7 +179,7 @@ def run_agent(*, agent: str, model: str, effort: str, system: str, user: str, to
                     body, is_err, note = f"{type(e).__name__}: {e}", True, None
                 ms = (time.perf_counter() - t1) * 1000
                 calls.append({"tool": b.name, "input": b.input, "ms": ms})
-                log("tool_result", (note or ("Tool error: " + body[:160] if is_err else f"{b.name} returned {len(body):,} characters")) + f" ({ms} ms)",
+                log("tool_result", (note or ("Tool error: " + body[:160] if is_err else f"{b.name} returned {len(body):,} characters")) + (" (<1 ms)" if ms < 1 else f" ({ms:.0f} ms)"),
                     tool=b.name, cypher=cypher)
                 results.append({"type": "tool_result", "tool_use_id": b.id, "content": body, "is_error": is_err})
             if turn >= max_turns - 2:

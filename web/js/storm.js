@@ -18,11 +18,13 @@ void main(){
   float body = 1.0 - smoothstep(0.62, 1.0, r);
   float front = dot(normalize(p + 1e-4), uDir);
   float lead = smoothstep(0.55, 0.98, r) * smoothstep(0.1, 0.95, front) * (1.0 - smoothstep(0.97, 1.0, r));
-  float core = (1.0 - smoothstep(0.0, 0.34, r)) * 0.10;
+  float core = (1.0 - smoothstep(0.0, 0.42, r)) * 0.20;
+  float w = fwidth(r) * 1.4;
+  float rim = (1.0 - smoothstep(0.0, w, abs(r - 0.985))) * 0.7;
   vec2 q = vec2(p.x * 60.0 + p.y * 12.0, p.y * 8.0 + uTime * 1.4);
   vec2 cell = floor(q); float f = fract(q.y);
   float streak = step(0.92, hash(cell)) * smoothstep(0.0, 0.2, f) * (1.0 - smoothstep(0.3, 0.9, f)) * step(abs(fract(q.x) - 0.5), 0.16);
-  float v = body * eye * (0.10 + 0.26 * arms + 0.08 * fine) + streak * body * 0.35 + lead * 0.55 + core;
+  float v = body * eye * (0.14 + 0.34 * arms + 0.10 * fine) + streak * body * 0.35 + lead * 0.55 + core + rim;
   gl_FragColor = vec4(uColor, v * uAlpha);
 }`;
 
@@ -30,7 +32,7 @@ export function createStorm(map, clock) {
   const { THREE } = map;
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color("#6a8c99") }, uAlpha: { value: 0 }, uDir: { value: new THREE.Vector2(1, 0) } },
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color("#6f8fb0") }, uAlpha: { value: 0 }, uDir: { value: new THREE.Vector2(1, 0) } },
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   mesh.rotation.x = -Math.PI / 2;
@@ -76,7 +78,7 @@ export function createStorm(map, clock) {
       mesh.visible = fade > 0.01;
       state.active = mesh.visible;
       const dd = Math.min(1, Math.max(0, (map.view.dist - 2500) / 6500));
-      mat.uniforms.uAlpha.value = Math.max(0, fade) * 0.5 * (0.22 + 0.78 * dd * dd * (3 - 2 * dd));
+      mat.uniforms.uAlpha.value = Math.max(0, fade) * 0.95 * (0.3 + 0.7 * dd * dd * (3 - 2 * dd));
       mesh.position.x = s.x; mesh.position.z = s.z;
       const R = s.r * 1.35;
       mesh.scale.set(R, R, R);

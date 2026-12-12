@@ -203,7 +203,7 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
     if (ev.kind === "tool_result") {
       const ms = /\((\d+)\s*ms\)/.exec(t)?.[1];
       const n = ev.queries;
-      return ev.cypher ? `Ran ${n > 1 ? n + " graph queries" : "a graph query"}${ms != null ? ` (${msTxt(ms)})` : ""}` : t.replace(/\((\d+)\s*ms\)/, (_, a) => `(${msTxt(a)})`);
+      return ev.cypher ? `Ran ${n > 1 ? n + " graph queries" : "a graph query"}${ms != null ? ` (${msTxt(ms)})` : ""}` : t.replace(/\((\d+(?:\.\d+)?)\s*ms\)/, (_, a) => `(${msTxt(Number(a) < 1 ? 0 : Math.round(Number(a)))})`);
     }
     return t.replace(/\((\d+)\s*ms\)/, (_, a) => `(${msTxt(a)})`);
   };

@@ -11,7 +11,11 @@ side and approves one, which merges it into the TuringDB graph with a full audit
 > Fictional network, fictional storm. Aircraft figures are generic placeholders. PSR counts marked "est." are the
 > graph's 1-in-70 customer sample scaled by 70. £ figures use the dataset's illustrative Guaranteed Standards and IIS rates.
 
-![Linesight](docs/screenshots/overview.png)
+![Linesight: the storm crossing the network while the Risk agent works](docs/screenshots/overview.png)
+
+| The top risk and the graph path that justifies it | Drones fly sorties; findings come back | The human chooses between two plans |
+|---|---|---|
+| ![](docs/screenshots/risk-path.png) | ![](docs/screenshots/drones.png) | ![](docs/screenshots/choose-plan.png) |
 
 ## What it does
 

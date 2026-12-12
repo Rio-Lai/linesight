@@ -68,7 +68,7 @@ export function createGraphView(el) {
       if (pi < 0) pi = Math.min(1, n - 1);
       const cx = xs[pi] + Math.min(46, step * 0.5), cy = 152;
       s += `<path d="M${xs[pi]},${ys[pi]} Q${xs[pi]},${cy} ${cx - 16},${cy}" class="gv-edge"/><path d="M${xs[pi]},${ys[pi]} Q${xs[pi]},${cy} ${cx - 16},${cy}" class="gv-run"/>
-        <text x="${xs[pi] + 6}" y="${(ys[pi] + cy) / 2 + 6}" class="gv-el" style="text-anchor:start">serves</text>
+        <text x="${xs[pi] + 6}" y="${cy + 24}" class="gv-el" style="text-anchor:start">serves</text>
         <g class="gv-node customers end"><rect x="${cx - 14}" y="${cy - 12}" width="24" height="24" rx="6"/>
         <text x="${cx + 18}" y="${cy - 1}" class="gv-lab" style="text-anchor:start">${esc(cust.name)}</text><text x="${cx + 18}" y="${cy + 14}" class="gv-sub" style="text-anchor:start">${esc(cust.t)}</text></g>`;
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
