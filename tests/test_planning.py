@@ -322,3 +322,34 @@ def test_planner_order_is_optimal_for_own_objective(real):
                 continue    # act-now sortie always flies first, by design
             assert mine >= P.objective(v, P.metrics_for_mission(c, rr, v))
     assert plans["psr_first"]["order_search"]["method"].startswith("exhaustive")
+
+
+def test_agents_proposing_the_other_variants_best_order_cannot_win(real, monkeypatch):
+    from types import SimpleNamespace
+    from storm_desk.agents import mission, restore
+    from storm_desk.tools import plan_tools as pt
+    rr, ch = real
+    other_of = {"psr_first": "min_cml", "min_cml": "psr_first"}
+    cur = {}
+
+    def fake(agent, system, user, tools, submit, emit, fallback):
+        d = fallback()
+        o = cur["other"]
+        if agent == "mission":
+            d = {**d, "sortie_order": [s["id"] for s in P.plan_mission(rr, o)["sorties"]]}
+        else:
+            d = {**d, "order": [p["damaged_sid"] for p in ch[o["id"]]["restore"]["plans"]]}
+        return SimpleNamespace(final=d)
+    monkeypatch.setattr(pt, "run_loop", fake)
+    for v in config.VARIANTS:
+        cur["other"] = next(o for o in config.VARIANTS if o["id"] == other_of[v["id"]])
+        planner_m = P.metrics_for_mission(P.plan_mission(rr, v), rr, v)
+        m = mission.run(rr, v, lambda e: None)
+        assert P.objective(v, P.metrics_for_mission(m, rr, v)) <= P.objective(v, planner_m) or \
+            P.objective(v, P.metrics_for_mission(m, rr, v)) == P.objective(v, planner_m)
+        assert P.objective(v, P.metrics_for_mission(m, rr, v)) == P.objective(v, planner_m)
+        f = ch[v["id"]]["findings"]
+        planner_r = P.metrics_for_restore(f, v, None, rr)
+        r = restore.run(f, v, lambda e: None, risk=rr)
+        got = P.metrics_for_restore(f, v, [p["damaged_sid"] for p in r["plans"]], rr)
+        assert P.objective(v, got) == P.objective(v, planner_r)

@@ -358,7 +358,7 @@ def _best_sortie_order(sorties: list[dict], risk: dict, var: dict, seed: str) ->
         key = tuple(sorted(found.items()))
         if key not in memo:
             fs = [{**f, "found_min": found[f["sid"]]} if f["sid"] in found else f for f in base]
-            r = plan_restore(fs, var, risk_result=risk)
+            r = plan_restore(fs, var, risk_result=risk, exact=False)   # exhaustive up to 5 damaged spans
             d = plan_dispatch(fs, r, var, risk_result=risk)
             memo[key] = objective(var, variant_metrics({"sorties": sorties}, fs, r, d, risk))
         o = memo[key]
@@ -792,7 +792,7 @@ def _plan_restore_raw(findings: list[dict], variant: str | dict, order: list[str
 
 
 def plan_restore(findings: list[dict], variant: str | dict, order: list[str] | None = None,
-                 risk_result: dict | None = None) -> dict:
+                 risk_result: dict | None = None, exact: bool = True) -> dict:
     """restore.plan payload. With no `order`, the planner searches for the order (adjacent swaps from the variant's
     weighted order) that is best for the variant's own objective, so the planner is never beaten by a re-order."""
     var = _variant(variant)
@@ -803,7 +803,19 @@ def plan_restore(findings: list[dict], variant: str | dict, order: list[str] | N
     def score(rp: dict) -> tuple:
         d = plan_dispatch(findings, rp, var, risk_result=risk_result)
         return objective(var, variant_metrics({"sorties": []}, findings, rp, d, risk_result))
-    starts = [[p["damaged_sid"] for p in base["plans"]]]
+    key_order = [p["damaged_sid"] for p in base["plans"]]
+    if len(key_order) <= (6 if exact else 5):   # exhaustive: the planner holds the global optimum over restore priority orders
+        import itertools
+        best, best_s = base, score(base)
+        for q in itertools.permutations(key_order):
+            if list(q) == key_order:
+                continue
+            rp = _plan_restore_raw(findings, var, list(q), risk_result)
+            sc = score(rp)
+            if sc > best_s:
+                best, best_s = rp, sc
+        return best
+    starts = [key_order]
     best, best_s = base, score(base)
     for cur in starts:
         rp = _plan_restore_raw(findings, var, cur, risk_result)

@@ -27,7 +27,7 @@ def run(risk_result: dict, variant: str | dict, emit: Callable[[dict], None]) ->
             f"the Risk agent ranked ({len(risk_result.get('items', []))} items).")
     emit2, held = pt.tagged_emit(emit, var)
     res = pt.run_loop("mission", SYSTEM, user, tools, submit, emit2, lambda: pt.mission_default(plan0))
-    out = pt.apply_mission(plan0, res.final)
+    out = pt.apply_mission(plan0, res.final, risk_result)
     out = pt.guard(emit, "mission", var, out, plan0, lambda pl: planning.metrics_for_mission(pl, risk_result, var))
     pt.emit_decision(emit, "mission", var, held, pt.mission_summary(out, risk_result, var), res.final)
     return out

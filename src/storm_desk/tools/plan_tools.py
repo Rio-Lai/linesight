@@ -71,7 +71,7 @@ def mission_tools(risk_result: dict, variant: dict, state: dict):
     return tools, submit
 
 
-def apply_mission(plan: dict, final: dict | None) -> dict:
+def apply_mission(plan: dict, final: dict | None, risk: dict | None = None) -> dict:
     """Re-order sorties as the agent asked (ids validated), attach notes. Never changes spans or energy."""
     plan = dict(plan)
     sorties = [dict(s) for s in plan["sorties"]]
@@ -85,6 +85,10 @@ def apply_mission(plan: dict, final: dict | None) -> dict:
             if s["id"] in notes:
                 s["why"] = notes[s["id"]]
         plan["why"] = final.get("why", "")
+    # the sortie covering an act-now item always flies first, whatever the agent proposes
+    act = {x for it in (risk or {}).get("items", []) if it.get("act_now") and it.get("kind") == "circuit_n1"
+           for x in planning._seg_sids(it)} if risk else set()
+    sorties.sort(key=lambda s: 0 if {w["sid"] for w in s["waypoints"]} & act else 1)
     for n, s in enumerate(sorties, 1):
         s["order"] = n
     plan["sorties"] = sorties
