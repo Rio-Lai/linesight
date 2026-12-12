@@ -1,20 +1,23 @@
 # Progress
 
 ## Needs from you
-- **Two stray TuringDB changes (8 and 9)** from an early smoke test are still open (unsubmitted; main is unaffected).
-  Deleting them was blocked by the permission check, so I've left them for you:
-  `! uv run python -c "from storm_desk.db import Writer; w=Writer(); w.delete(8); w.delete(9)"`.
-- **Optional tidy-up before the demo:** 20 unsubmitted plan changes from our test runs are open on the TuringDB server
-  (main is unaffected; each run leaves its two plans open until one is approved). `scripts/cleanup_changes.py` lists
-  only changes that contain Linesight's own nodes and never touches others (change 1 etc.). Dry run:
-  `! uv run python scripts/cleanup_changes.py`; to delete: add `--delete`. Run it **before** starting the demo
-  server (it would otherwise delete the current run's plans). I haven't run the delete myself.
-- **FYI: a tiny scratch graph `storm_desk_scratch`** now exists on the TuringDB server (3 nodes). I used it to prove
-  `CHANGE SUBMIT` works without putting a rehearsal merge into energy_grid's main. Harmless; tell me if you want it gone.
-- **Decision for you before the demo:** the approve → merge path into energy_grid has been tested everywhere except the
-  final `CHANGE SUBMIT` on energy_grid itself (proven on the scratch graph). Every approval leaves a permanent commit in
-  energy_grid's history. I plan to do **one rehearsal approval** during the replay recording (~15:30) so the demo's
-  merge is not its first. Say no if you'd rather the first merge be the live one.
+- **Nothing blocking.** Ready for the Loom once the final docs check (running now) is applied.
+- Before recording: `! uv run python scripts/cleanup_changes.py --delete` (clears Linesight's unapproved test
+  changes; never touches others), then `scripts/dev.sh`, open http://127.0.0.1:8000 full screen, Replay selected,
+  Presenter on, and follow VOICEOVER.md. Approve takes two clicks.
+- FYI: the `storm_desk_scratch` graph stays on the TuringDB server (no API to delete it; D17).
+
+## Status (15:52): ready for the Loom
+- All milestones done; feature work stopped at ~15:50 (freeze was 17:00).
+- Demo: Replay plays a recorded live run (no fallbacks, 190 TuringDB queries) re-timed so the agents finish by ~80 s;
+  presenter captions, tab switching, knock-on path, Pause/Step; "Choose a plan" → Approve merges one TuringDB change
+  and deletes the other; Audit shows who approved what, why, change and commit. Two approvals so far in energy_grid
+  (yours at 15:06, the rehearsal at 15:28).
+- Plans differ on merit: "Vulnerable first" protects 1,161 PSR customers (est.) vs 713; "Fewest minutes lost"
+  restores 1,285 within 1 h vs 71 and loses fewer customer minutes. Each planner optimises its own objective exactly.
+- Eval: agents 4/4, no-LLM baseline 4/4 (vegetation scenario passes at the edge of the pre-set weighting range, D14).
+- UI matches the Grid Ops v0.3 style (Opus comparison applied). 58 tests. README with screenshots; VOICEOVER.md timed
+  to the replay.
 
 ## Status (15:41)
 - Rehearsal approval done through the new UI (change #88 → commit 5ea776c7b075), on top of your 15:06 one. The merge
@@ -91,3 +94,4 @@
 - 15:09 Recorded the demo replay from a clean live run; verified Replay mode on screen end to end.
 - 15:13 Started optional draw-your-own-storm feature (live mode only) and polish.
 - 15:20–15:40 Design pass, presenter mode, final-review fixes, exact per-plan optimisation, re-recorded replay.
+- 15:41–15:50 v0.3 alignment, storm legibility, final screenshots; README updated. Final docs check started.
