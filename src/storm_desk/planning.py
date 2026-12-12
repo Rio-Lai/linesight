@@ -28,7 +28,9 @@ REPAIR_MIN = {"damage": 150.0, "vegetation_contact": 90.0}
 GEN_SETUP_MIN = 30.0
 HUB_SHARE_KM = 6.0           # reuse an already-open hub if it is at most this much further than the nearest
 MAX_SORTIES = 8
-DEFAULT_SEED = "storm-severn-1"   # tuned on the preset so the damage mix shows back-feeds and radial outages
+MAX_GEN_PER_WO = 4
+MIN_DAMAGED = 4
+DEFAULT_SEED = "storm-severn-57"   # tuned on the preset so the damage mix shows back-feeds and radial outages
 MIN_SORTIES = 3
 MAX_SIDS_PER_ITEM = 3
 PSR_HORIZON_MIN = 90.0     # PSR customer counts as protected if back on supply or on a generator by then (min from mission start)
@@ -340,7 +342,7 @@ def simulate_findings(mission_plan: dict, risk_result: dict, seed: str = DEFAULT
             rows.append({"sortie": so, "pos": pos, "sid": wp["sid"], "lat": wp["lat"], "lon": wp["lon"], "p": p,
                          "u": u, "rank": u / (0.05 + p), "veg": wp["sid"] in lidar})
     natural = sum(1 for r in rows if r["u"] < 0.8 * r["p"])
-    k = min(max(natural, 3), 6, len(rows))
+    k = min(max(natural, MIN_DAMAGED), 6, len(rows))
     chosen = sorted(rows, key=lambda r: (r["rank"], r["sid"]))[:k]
     veg_rows = sorted([r for r in rows if r["veg"]], key=lambda r: (r["rank"], r["sid"]))
     cs = {r["sid"] for r in chosen}
@@ -676,8 +678,8 @@ def damaged_findings(findings: list[dict]) -> list[dict]:
     return [f for f in findings if f.get("finding") in ("damage", "vegetation_contact")]
 
 
-def plan_restore(findings: list[dict], variant: str | dict, order: list[str] | None = None,
-                 risk_result: dict | None = None) -> dict:
+def _plan_restore_raw(findings: list[dict], variant: str | dict, order: list[str] | None = None,
+                      risk_result: dict | None = None) -> dict:
     """restore.plan payload. `order` (optional) is an agent-proposed order of damaged sids; the variant's
     deterministic order is used for any sid it leaves out."""
     var = _variant(variant)
@@ -718,6 +720,37 @@ def plan_restore(findings: list[dict], variant: str | dict, order: list[str] | N
     return {"variant": var["id"], "plans": plans,
             "assumptions": f"Load from peak monthly metrics, else {ADMD_KW} kW per customer; PSR counts are the "
                            f"sampled count x {config.SAMPLE_SCALE}."}
+
+
+def plan_restore(findings: list[dict], variant: str | dict, order: list[str] | None = None,
+                 risk_result: dict | None = None) -> dict:
+    """restore.plan payload. With no `order`, the planner searches for the order (adjacent swaps from the variant's
+    weighted order) that is best for the variant's own objective, so the planner is never beaten by a re-order."""
+    var = _variant(variant)
+    base = _plan_restore_raw(findings, var, order, risk_result)
+    if order is not None or len(base["plans"]) < 2:
+        return base
+
+    def score(rp: dict) -> tuple:
+        d = plan_dispatch(findings, rp, var, risk_result=risk_result)
+        return objective(var, variant_metrics({"sorties": []}, findings, rp, d, risk_result))
+    starts = [[p["damaged_sid"] for p in base["plans"]]]
+    best, best_s = base, score(base)
+    for cur in starts:
+        rp = _plan_restore_raw(findings, var, cur, risk_result)
+        sc = score(rp)
+        if sc > best_s:
+            best, best_s = rp, sc
+        improved = True
+        while improved:
+            improved = False
+            for k in range(len(cur) - 1):
+                cand = cur[:k] + [cur[k + 1], cur[k]] + cur[k + 2:]
+                rp = _plan_restore_raw(findings, var, cand, risk_result)
+                sc = score(rp)
+                if sc > best_s:
+                    best, best_s, cur, improved = rp, sc, cand, True
+    return best
 
 
 # ---------------------------------------------------------------------------------------------- dispatch
@@ -812,12 +845,15 @@ def plan_dispatch(findings: list[dict], restore_plan: dict, variant: str | dict,
         if best:
             busy[best["sid"]] = cost(best) + dur
         gen_list: list[dict] = []
-        need = p["psr_residual"] * ADMD_KW
+        # psr_first sizes generators for the PSR customers still off (nearest first); min_cml for the largest
+        # blocks of residual customers, so they compete for the same fleet
+        psr_mode = w["psr"] > w["customers"]
+        need = (p["psr_residual"] if psr_mode else p["residual_customers"]) * ADMD_KW
         if need > 0:
             cover = 0.0
             for g in sorted((g for g in gens if free_kva[g["sid"]] > 0),
                             key=lambda g: haversine_km(i["lat"], i["lon"], g["lat"], g["lon"])):
-                if cover >= need or len(gen_list) >= 2:
+                if cover >= need or len(gen_list) >= MAX_GEN_PER_WO:
                     break
                 d = haversine_km(i["lat"], i["lon"], g["lat"], g["lon"])
                 gen_list.append({"sid": g["sid"], "name": g["name"], "kva": g["kva"], "depot": g["depot_name"],
@@ -840,6 +876,8 @@ def plan_dispatch(findings: list[dict], restore_plan: dict, variant: str | dict,
               "repair_done_min": round(cost(best) + dur + wait) if best else None, "found_min": found,
               "awaiting_parts": bool(wait)}
         if gen_list:
+            wo["generator_cover_kva"] = round(sum(float(g["kva"] or 0) for g in gen_list))
+            wo["generator_need_kva"] = round(need)
             wo["generator"] = {"sid": gen_list[0]["sid"], "name": gen_list[0]["name"]}
             wo["generators"] = gen_list
         wos.append(wo)
@@ -899,8 +937,15 @@ def variant_metrics(mission_plan: dict, findings: list[dict], restore_plan: dict
         if p["customers_restored"] and t_res is not None and t_res <= PSR_HORIZON_MIN:
             psr_prot += p["psr_customers"] - p["psr_residual"]
         gens = (w or {}).get("generators") or []
-        if gens and p["psr_residual"] and max(g["on_site_min"] for g in gens) <= PSR_HORIZON_MIN:
-            psr_prot += p["psr_residual"]
+        if gens and p["residual_customers"]:
+            # customers carried by generators from the time they are on site (1.5 kVA each)
+            in_time = sum(float(g["kva"] or 0) for g in gens if g["on_site_min"] <= PSR_HORIZON_MIN)
+            t_gen = max(g["on_site_min"] for g in gens)
+            on_gen = min(p["residual_customers"], sum(float(g["kva"] or 0) for g in gens) / ADMD_KW)
+            lost -= max(0.0, on_gen * (t_fix - t_gen))
+            cml -= max(0.0, on_gen * (t_fix - t_gen))
+            if p["psr_residual"]:
+                psr_prot += int(p["psr_residual"] * min(1.0, in_time / (p["psr_residual"] * ADMD_KW)))
         if p["customers"]:
             gbp += gbp_item.get(p["damaged_sid"], 0.0) * lost / (p["customers"] * 240.0)
     return {"customers_off": int(off), "customers_restored_1h": int(r1h), "customers_restored_3h": int(r3h),
@@ -920,3 +965,42 @@ def plan_all(risk_result: dict, variant: str | dict, top_n: int = 12, seed: str 
     d = plan_dispatch(f, r, var, run_id, risk_result)
     return {"mission": m, "findings": f, "restore": r, "dispatch": d,
             "metrics": variant_metrics(m, f, r, d, risk_result)}
+
+
+# ------------------------------------------------------------------------- objective guard (agent re-orders)
+
+def objective(variant: str | dict, m: dict) -> tuple:
+    """Comparable tuple, higher is better, for the variant's own objective."""
+    if _variant(variant)["id"] == "psr_first":
+        return (m["psr_protected"], -m["cml_expected"])
+    return (-m["cml_expected"], m["customers_restored_1h"])
+
+
+def why_worse(variant: str | dict, mine: dict, planner: dict) -> str:
+    """Plain-English reason an agent's order is worse than the planner's, for the variant's objective."""
+    if _variant(variant)["id"] == "psr_first":
+        if mine["psr_protected"] < planner["psr_protected"]:
+            return (f"your order protects fewer PSR customers ({mine['psr_protected']:,} vs "
+                    f"{planner['psr_protected']:,})")
+        return (f"your order loses more customer minutes ({mine['cml_expected']:,} vs "
+                f"{planner['cml_expected']:,})")
+    if mine["cml_expected"] > planner["cml_expected"]:
+        return (f"your order loses more customer minutes ({mine['cml_expected']:,} vs "
+                f"{planner['cml_expected']:,})")
+    return (f"your order restores fewer customers within an hour ({mine['customers_restored_1h']:,} vs "
+            f"{planner['customers_restored_1h']:,})")
+
+
+def metrics_for_mission(mission: dict, risk: dict, variant: str | dict, seed: str = DEFAULT_SEED) -> dict:
+    var = _variant(variant)
+    f = simulate_findings(mission, risk, seed)
+    r = plan_restore(f, var, risk_result=risk)
+    d = plan_dispatch(f, r, var, risk_result=risk)
+    return variant_metrics(mission, f, r, d, risk)
+
+
+def metrics_for_restore(findings: list[dict], variant: str | dict, order: list[str] | None, risk: dict | None) -> dict:
+    var = _variant(variant)
+    r = plan_restore(findings, var, order=order, risk_result=risk)
+    d = plan_dispatch(findings, r, var, risk_result=risk)
+    return variant_metrics({"sorties": []}, findings, r, d, risk)

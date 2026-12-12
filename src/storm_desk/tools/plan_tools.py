@@ -41,7 +41,11 @@ def mission_tools(risk_result: dict, variant: dict, state: dict):
         return state["plan"]
 
     def get_mission_plan() -> dict:
-        return _compact_mission(build(), {})
+        out = _compact_mission(build(), {})
+        out["_cypher"] = ("MATCH (s:Segment) WHERE s.sid IN $targets OPTIONAL MATCH (v:VegetationSurvey)-[:ON_SEGMENT]->(s) "
+                          "OPTIONAL MATCH (f:Fault {cause: 'vegetation'})-[:ON_ASSET]->(s) "
+                          "RETURN s.sid, s.lat, s.lon, s.voltage, v.status, count(f) AS tree_faults")
+        return out
 
     def get_priorities(limit: int = 12) -> list[dict]:
         t = planning._prioritise(risk_result, variant)[:limit]
@@ -109,7 +113,13 @@ def _compact_restore(rp: dict) -> dict:
 def restore_tools(findings: list[dict], variant: dict, state: dict, risk: dict | None = None):
     def get_restore_plan(order: list[str] | None = None) -> dict:
         state["plan"] = planning.plan_restore(findings, variant, order=order, risk_result=risk)
-        return _compact_restore(state["plan"])
+        out = _compact_restore(state["plan"])
+        feeder = next((p["feeder_sid"] for p in state["plan"]["plans"] if p["feeder_sid"].startswith("fdr:")),
+                      "fdr:1")
+        out["_cypher"] = (f"MATCH (f:HVFeeder {{sid: '{feeder}'}})<-[:CONNECTS]-(n:NormallyOpenPoint)-[:CONNECTS]->"
+                          "(f2:HVFeeder)-[:FED_FROM]->(p2:PrimarySubstation) WHERE f2 <> f "
+                          "RETURN n.code, n.remote_controlled, f2.name, p2.name, p2.headroom_mw")
+        return out
 
     tools = [_tool("get_restore_plan", "Back-feed plan for each damaged span, with headroom checks. Optionally pass "
                    "`order`, a list of damaged span sids, to change who gets shared headroom first.",
@@ -152,7 +162,11 @@ def dispatch_tools(findings: list[dict], restore_plan: dict, variant: dict, stat
                    risk: dict | None = None):
     def get_dispatch_plan() -> dict:
         state["plan"] = planning.plan_dispatch(findings, restore_plan, variant, risk_result=risk)
-        return _compact_dispatch(state["plan"])
+        out = _compact_dispatch(state["plan"])
+        out["_cypher"] = ("MATCH (c:Crew)-[:BASED_AT]->(d:Depot) RETURN c.name, c.kind, d.name, d.lat, d.lon; "
+                          "MATCH (p:SparePart) WHERE p.sid IN $parts RETURN p.name, p.stock, p.lead_time_weeks; "
+                          "MATCH (g:MobileGenerator)-[:BASED_AT]->(d:Depot) RETURN g.name, g.rating_kva, d.name")
+        return out
 
     tools = [_tool("get_dispatch_plan", "Draft work orders: crew, depot, ETA, parts with stock and lead time, and "
                    "mobile generators for residual PSR customers.", {}, get_dispatch_plan)]
@@ -250,3 +264,18 @@ def dispatch_summary(dp: dict) -> str:
     gens = sum(len(w.get("generators") or []) for w in wos)
     flagged = sum(1 for w in wos for p in w["parts"] if p.get("flag"))
     return f"{len(wos)} work orders, {len(crews)} crews, {gens} generators, {flagged} parts flagged for stock or lead time"
+
+
+def guard(emit: Callable[[dict], None], agent: str, variant: dict, mine: dict, planner: dict,
+          evaluate: Callable[[dict], dict]) -> dict:
+    """Keep the agent's re-ordering only if it does not worsen the variant's own objective; else the planner's."""
+    try:
+        m_mine, m_plan = evaluate(mine), evaluate(planner)
+    except Exception:
+        return mine
+    if planning.objective(variant, m_mine) >= planning.objective(variant, m_plan):
+        return mine
+    emit({"type": "agent.log", "agent": agent, "kind": "thought",
+          "text": f"[{short_name(variant)}] Kept the planner's order: "
+                  + planning.why_worse(variant, m_mine, m_plan)})
+    return planner

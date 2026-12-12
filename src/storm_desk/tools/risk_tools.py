@@ -40,7 +40,11 @@ def make_tools(watch_result: dict) -> list[Tool]:
         if kind:
             items = [i for i in items if i["kind"] == kind]
         items = items[: max(1, min(int(top), 40))]
-        return {"count": len(items), "items": [_slim(i) for i in items],
+        cy = ("MATCH (s:OverheadLineSegment)<-[:HAS_SEGMENT]-(f:HVFeeder)-[:FED_FROM]->(p:PrimarySubstation) "
+              "WHERE s.sid IN $storm_path_sids "
+              "OPTIONAL MATCH (v:VegetationSurvey)-[:ON_SEGMENT]->(s) OPTIONAL MATCH (x:Fault)-[:ON_ASSET]->(s) "
+              "RETURN s.sid, s.health_index, v.status, count(x) AS past_faults, f.customers_served, p.name")
+        return {"_cypher": cy, "count": len(items), "items": [_slim(i) for i in items],
                 "score_note": "score = expected GBP (p_fail x consequence: GS2 + IIS) plus a small PSR weight",
                 "_note": f"Ranked {len(items)} candidates by expected loss"}
 
@@ -56,17 +60,26 @@ def make_tools(watch_result: dict) -> list[Tool]:
 
     def check_primary_n1(primary_sid: str) -> dict:
         r = scoring.primary_n1(primary_sid, watch_result)
+        r["_cypher"] = (f"MATCH (p:PrimarySubstation {{sid: '{primary_sid}'}})-[:FED_FROM]->(c:Circuit33kV)"
+                        "-[:HAS_SEGMENT]->(s:Segment) OPTIONAL MATCH (a:SensorChannel {alarm: true})-[:FOR_ASSET]->(s) "
+                        "RETURN c.sid, s.sid, s.health_index, a.measure, a.last_value, a.threshold ORDER BY c.sid, s.seq")
         r["_note"] = f"Checked both 33 kV circuits of {primary_sid}"
         return r
 
     def check_primary_assets(primary_sid: str) -> dict:
         r = scoring.primary_assets(primary_sid)
+        r["_cypher"] = (f"MATCH (t:Transformer)-[:LOCATED_AT]->(p:PrimarySubstation {{sid: '{primary_sid}'}}) "
+                        "OPTIONAL MATCH (a:SensorChannel {alarm: true})-[:FOR_ASSET]->(t) "
+                        "OPTIONAL MATCH (i:Inspection)-[:INSPECTED]->(p) "
+                        "RETURN t.sid, t.health_index, a.measure, i.status, i.skip_reason")
         r["_note"] = f"Checked transformers, alarms and inspections at {primary_sid}"
         return r
 
     def trace_path(sid: str) -> dict:
         r = scoring.trace(sid)
         r["path"] = [f"{n['sid']} ({n['label']}: {n['name']})" for n in r["path"]]
+        r["_cypher"] = (f"MATCH path = (x {{sid: '{sid}'}})-[:FED_FROM|HAS_SEGMENT*1..8]-(g:GridSupplyPoint) "
+                        "RETURN [n IN nodes(path) | n.sid] AS chain LIMIT 1")
         r["_note"] = f"Traced {sid} up to the grid supply point"
         return r
 

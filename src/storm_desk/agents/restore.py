@@ -28,5 +28,9 @@ def run(findings: list[dict], variant: str | dict, emit: Callable[[dict], None],
     emit2, held = pt.tagged_emit(emit, var)
     res = pt.run_loop("restore", SYSTEM, user, tools, submit, emit2, fallback)
     out = pt.apply_restore(findings, var, res.final, risk)
+    if res.final and res.final.get("order"):
+        def ev(rp):
+            return planning.metrics_for_restore(findings, var, [p["damaged_sid"] for p in rp["plans"]], risk)
+        out = pt.guard(emit, "restore", var, out, base, ev)
     pt.emit_decision(emit, "restore", var, held, pt.restore_summary(out), res.final)
     return out

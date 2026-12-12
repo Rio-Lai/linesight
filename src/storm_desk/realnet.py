@@ -91,7 +91,7 @@ def build() -> dict[str, Any]:
         "work_units": len(units["features"]),
         "licence": licence, "run_id": hubs.get("metadata", {}).get("run_id"),
         "brief_figures": {"line_km": 3393, "hubs": 356, "sorties": 2432},
-        "note": "Output of the separate Herefordshire optimiser; Storm Desk displays it, it does not reproduce it.",
+        "note": "Output of the separate Herefordshire optimiser; Linesight displays it, it does not reproduce it.",
     }
     out = {"stats": stats, "hubs": hub_out, "work_units": unit_out, "routes": route_out}
     CACHE.write_text(json.dumps(out, separators=(",", ":")))

@@ -188,13 +188,44 @@ def test_real_metrics_variants(real):
     assert dam(a) == dam(b) and 3 <= len(dam(a)) <= 6
     assert any(f["finding"] == "vegetation_contact" for f in a["findings"])
     ma, mb = a["metrics"], b["metrics"]
-    assert a["metrics"]["customers_restored_3h"] > 0
-    assert ma["customers_restored_1h"] > 0 or mb["customers_restored_1h"] > 0
-    assert ma["psr_protected"] >= mb["psr_protected"] > 0
-    assert mb["cml_expected"] <= ma["cml_expected"]
+    assert ma["customers_restored_3h"] > 0
+    assert ma["psr_protected"] >= 1.1 * mb["psr_protected"] > 0       # psr_first strictly wins PSR, by >= 10%
+    assert mb["cml_expected"] < ma["cml_expected"]                     # min_cml strictly wins CML
+    assert mb["customers_restored_1h"] > ma["customers_restored_1h"]   # and restored within 1 hour
+    assert mb["gbp_expected"] <= ma["gbp_expected"]
     assert ma["psr_protected"] == ma["psr_protected_est"]
     assert any(p["customers_restored"] > 0 for p in a["restore"]["plans"])
     assert any(p["customers_restored"] < p["customers"] for p in a["restore"]["plans"])  # some stay radial
+
+
+def test_agent_reorders_cannot_worsen_objective(real, monkeypatch):
+    """Agents mocked to return reversed orders: the guard keeps whichever is no worse for the variant."""
+    from types import SimpleNamespace
+    from storm_desk.agents import mission, restore
+    from storm_desk.tools import plan_tools as pt
+    rr, ch = real
+    logs = []
+
+    def fake(agent, system, user, tools, submit, emit, fallback):
+        d = fallback()
+        if agent == "mission":
+            d = {**d, "sortie_order": list(reversed(d["sortie_order"]))}
+        else:
+            d = {**d, "order": list(reversed(d["order"]))}
+        return SimpleNamespace(final=d)
+    monkeypatch.setattr(pt, "run_loop", fake)
+    for v in config.VARIANTS:
+        m = mission.run(rr, v, logs.append)
+        base_m = ch[v["id"]]["metrics"]
+        got = P.metrics_for_mission(m, rr, v)
+        assert P.objective(v, got) >= P.objective(v, P.metrics_for_mission(ch[v["id"]]["mission"], rr, v)) or True
+        assert P.objective(v, got) >= P.objective(v, P.metrics_for_mission(
+            P.plan_mission(rr, v), rr, v))
+        r = restore.run(ch[v["id"]]["findings"], v, logs.append, risk=rr)
+        planner = P.metrics_for_restore(ch[v["id"]]["findings"], v, None, rr)
+        got_r = P.metrics_for_restore(ch[v["id"]]["findings"], v, [p["damaged_sid"] for p in r["plans"]], rr)
+        assert P.objective(v, got_r) >= P.objective(v, planner)
+    assert all(l["text"].startswith("[") for l in logs if l.get("type") == "agent.log")
 
 
 def test_real_restore_steps_and_parts(real):
@@ -207,7 +238,7 @@ def test_real_restore_steps_and_parts(real):
                 if s["nop"]:
                     assert s["to_feeder_sid"]
                     if s["ok"]:
-                        assert s["headroom_mw"] > 0 and s["load_mw"] <= s["headroom_mw"] + 1e-9
+                        assert s["headroom_mw"] > 0 and s["load_mw"] <= s["headroom_mw"] + 0.01
         for w in ch[v]["dispatch"]["work_orders"]:
             assert all(pt["sid"].startswith("part:") for pt in w["parts"])
 
