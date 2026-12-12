@@ -297,3 +297,58 @@ pre.cy{margin:6px 0 0;padding:8px 10px;background:color-mix(in srgb,var(--faint)
 .cp-head .sd-approve{margin-top:auto}.cp-head{align-self:stretch}
 .gk-label.sd-find.clear{visibility:hidden}
 .ag-row.k-tool_call .why{font-style:italic;font-size:12.5px;opacity:.85}
+
+/* ---- review fixes ---- */
+@media (max-width:1366px){:root{--lw:290px;--rw:290px}}
+.sd-scn #scenName{white-space:normal;line-height:1.2;font-size:15px}.sd-scn #scenName small{color:var(--muted);font-size:14px}
+/* type floor 14px */
+.rk-kick{font-size:13px;letter-spacing:.06em}
+.rk-why,.rk-meta{font-family:var(--display)}
+.rk-why{font-size:14.5px}.rk-meta{font-size:15px}.rk-meta b{font-size:18px}
+.ag-chips{grid-template-columns:repeat(3,1fr)}
+.ag-chip b{font-size:14px}.ag-chip span{font-size:13px}
+.ag-row{grid-template-columns:92px 1fr auto}.ag-row.k-thought{grid-template-columns:92px 1fr auto}
+.ag-badge{font-size:13px;letter-spacing:.04em}
+.ag-row time{font-size:12px}
+.ag-row .why{font-size:14px}.ag-row .tx{font-size:14.5px}.ag-row.k-tool_call .tx,.ag-row.k-tool_result .tx{font-size:14px}
+.ag-row.k-tool_call .why{font-size:14px}.ag-row.k-thought .tx{font-size:14px}
+.gv-sub{font-size:13px}.gv-lab{font-size:14px;font-weight:600}.gv-el{font-size:12.5px;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.cp-head p{font-size:14px}.cp-l{font-size:13px}.cp-s{font-size:14px}.cp-d{font-size:15px}
+.tb-pips{display:flex;justify-content:space-between;margin-top:8px;font-size:14px;letter-spacing:0;gap:2px}
+.tb-pips span{gap:4px}.tb-clock span,.tb-gust span{font-size:12px}
+.tb-follow{font-size:14px}
+.pl-small,.pl-change{font-size:14px}.pl-m .l,.pl-money .l{font-size:12.5px}
+.sd-ph{font-family:var(--display);font-size:13px;color:var(--muted);line-height:1.35;margin:4px 0 0;opacity:.85}
+.cp-card .sd-ph{margin-top:10px}
+/* act now: full titles in the strip, small chip in the list */
+.rk-actrow b,.rk-actrow span:last-child{display:block;-webkit-line-clamp:unset;overflow:visible}
+.rk-actrow b{font-size:15.5px}
+.rk-chip{align-self:flex-start;font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--hot);border:1px solid var(--hot);border-radius:999px;padding:1px 8px}
+/* dock layout: timebar now two rows */
+.sd-graph{bottom:128px;width:min(700px,calc(100vw - var(--lwe) - var(--rwe) - 32px))}
+.gv-svg{max-height:210px}
+.sd-sheet{top:76px;bottom:124px;max-height:none;align-items:flex-end}
+.cp-card{max-height:100%;max-width:none;width:100%}
+.sd-real{left:calc(var(--lwe) + 44px)}
+.gk-labels.near .sd-sub.primary{visibility:hidden}
+.gk-label.sd-find{font-size:12px;padding:1px 6px;font-weight:600}
+.au-act{flex-basis:100%;order:3;font-size:14.5px}
+.md-ev{margin:6px 0 0 36px;font-size:14.5px}.md-ev ul{margin:3px 0 0;padding-left:18px;color:var(--muted)}
+.md-line{font-size:20px;margin:0 0 6px}.md-sum{font-size:15px;line-height:1.45;margin:0 0 10px}
+.ag-row,.ag-row.k-thought{grid-template-columns:86px 1fr;grid-template-rows:auto 1fr}
+.ag-row .ag-badge{grid-column:1;grid-row:1}
+.ag-row time{grid-column:1;grid-row:2;align-self:start;padding-left:4px}
+.ag-row>div{grid-column:2;grid-row:1 / span 2}
+.rk-sum{flex-wrap:wrap;gap:2px 8px}
+
+/* decision rows + compact act-now */
+.ag-row.k-decision .tx{font-size:15px;font-weight:400;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.ag-row.k-decision.open .tx{-webkit-line-clamp:unset;display:block}
+.ag-row.k-decision>div{border-left:2px solid var(--c,var(--accent));padding-left:10px}
+.more-chip{all:unset;cursor:pointer;font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-top:3px}
+.rk-act{max-height:40%;overflow:auto;gap:4px}
+.rk-actrow{padding:6px 10px;gap:2px}
+.rk-actrow b{font-size:14.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rk-actrow span:last-child{font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rk-actrow.open b,.rk-actrow.open span:last-child{display:block;-webkit-line-clamp:unset;overflow:visible}
+.rk-actrow .rk-actb{font-size:10.5px;padding:1px 7px}

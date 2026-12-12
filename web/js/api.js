@@ -48,14 +48,16 @@ export function stopRun() {
 }
 
 /** Start a run: POST /api/run then open the stream. Events go to on(...) subscribers. */
-export async function startRun(mode, { speed = 1, onError } = {}) {
+export async function startRun(mode, { speed = 1, onError, onNote } = {}) {
   stopRun();
   if (MOCK) {
     const { run_id } = await mock.rest("/api/run", { method: "POST", body: JSON.stringify({ mode }) });
     stopMock = mock.play(emit, speed);
     return run_id;
   }
-  const { run_id } = await http("/api/run", { method: "POST", body: JSON.stringify({ mode }) });
+  const rr = await http("/api/run", { method: "POST", body: JSON.stringify({ mode }) });
+  const { run_id } = rr;
+  if (rr.note) onNote?.(rr.note);
   es = new EventSource(`/api/stream?run_id=${encodeURIComponent(run_id)}`);
   es.onmessage = (m) => {
     let ev;

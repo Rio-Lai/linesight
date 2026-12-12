@@ -154,7 +154,7 @@ api.on("approval.done", (ev) => {
   right.setApproval(ev);
   const b = $("#banner");
   b.textContent = `Merged into main · TuringDB commit ${String(ev.commit ?? "").slice(0, 12) || "n/a"} · approved by ${ev.approved_by ?? "Duty control engineer"}`;
-  b.hidden = false; b.onclick = () => (b.hidden = true);
+  b.hidden = !$("#sheet").hidden; b.onclick = () => (b.hidden = true);
   director.overview();
   timebar.pip("controller", "done");
   toast(`Approved: change ${ev.change_id ?? ""} merged${ev.commit ? " (commit " + String(ev.commit).slice(0, 8) + ")" : ""}`);
@@ -186,7 +186,7 @@ document.querySelectorAll("#modeSeg button").forEach((b) => b.addEventListener("
 }));
 runBtn.addEventListener("click", async () => {
   setRunning(true);
-  try { await api.startRun(mode, { speed: SPEED, onError: (m) => { toast(m); setRunning(false); } }); }
+  try { await api.startRun(mode, { speed: SPEED, onError: (m) => { toast(m); setRunning(false); }, onNote: (m) => toast(m) }); }
   catch (e) { toast("Could not start: " + e.message); setRunning(false); }
 });
 $("#evalBtn").addEventListener("click", async (e) => {
@@ -199,6 +199,7 @@ $("#realBtn").addEventListener("click", (e) => {
   e.currentTarget.setAttribute("aria-pressed", String(on));
   e.currentTarget.classList.toggle("on", on);
   realnet.set(on);
+  if (on) director.focus({ x: -1850, z: -600 }, 9000);
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#modal").hidden = true; });
 for (const [id, cls, side] of [["#foldL", "lp-off", "l"], ["#foldR", "rp-off", "r"]]) {
@@ -228,8 +229,10 @@ map.onFrame((dt, now) => {
   const d = map.view.dist;
   netLayer.setFar(d > 9000);
   netLayer.setVeryFar(d > 30000);
+  netLayer.setNear(d < 3500);
 });
 
+director.overview(true, 0);
 window.__sd = { map, clock, api, net, idx, storm, drones, director, risk, right, resetAll };
 $("#ready").dataset.ready = "1";
 if (q.has("autorun")) setTimeout(() => runBtn.click(), 600);

@@ -34,6 +34,7 @@ export function createDrones(map, idx, clock, fx, onToast) {
       objs.push(addMarkers(map, [p], { color: "--accent", size: 16, y: 6, shape: "diamond", order: 8 }));
       const l = map.addLabel(h.name + " hub", { x: p.x, y: 10, z: p.z }, "accent");
       l.el.classList.add("sd-hub");
+      l.dy = 16;
       fx.ring(p.x, p.z, "#3cc6bc", 380, 2.2);
     }
     const hubRingTimer = [];
@@ -53,6 +54,7 @@ export function createDrones(map, idx, clock, fx, onToast) {
       const glow = addMarkers(map, [{ x: 0, z: 0 }], { color: "--scan", size: 14, shape: "circle", order: 9 });
       const label = map.addLabel(s.id.toUpperCase().replace(/^SORTIE[-_ ]?/, "S"), { x: hub.x, y: 40, z: hub.z }, "accent");
       label.el.classList.add("sd-sortie");
+      label.dy = -20;
       const N = 110, tp = new Float32Array(N * 3);
       const tg = new THREE.BufferGeometry();
       tg.setAttribute("position", new THREE.BufferAttribute(tp, 3));
@@ -76,7 +78,8 @@ export function createDrones(map, idx, clock, fx, onToast) {
     const halo = addMarkers(map, [{ x: p.x, y: 34, z: p.z }], { color: "--ink", size: 24, shape: "ring", order: 9 });
     halo.material.color.set(f.color);
     const note = (ev.note ?? "").length > 54 ? ev.note.slice(0, 52) + "…" : ev.note ?? "";
-    const l = map.addLabel(`${f.label}${note ? " · " + note : ""}`, { x: p.x, y: 40, z: p.z });
+    const l = map.addLabel(f.label, { x: p.x, y: 40, z: p.z });
+    l.el.title = note;
     l.el.classList.add("sd-find", ev.finding);
     fx.ring(p.x, p.z, f.color, ev.finding === "clear" ? 160 : 320, 1.8);
     finds.push({ mk, halo, l, color: f.color, born: performance.now() });

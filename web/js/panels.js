@@ -33,6 +33,13 @@ export function winners(variants) {
 }
 export const approvalLine = (a) => `Merged into main · TuringDB commit ${esc(String(a.commit ?? "").slice(0, 12) || "n/a")} · approved by ${esc(a.approved_by ?? "")}`;
 
+export const PLACEHOLDER_NOTE = "Aircraft figures are generic placeholders · PSR counts are a 1-in-70 sample scaled ×70 (est.) · fictional network";
+export const chgLabel = (id) => (id == null || id === "" ? "pending" : /^\d+$/.test(String(id)) ? `#${id}` : String(id));
+const VARIANT_ORDER = ["psr_first", "min_cml"];
+export const sortVariants = (vs) => vs.sort((a, b) => { const f = (x) => { const i = VARIANT_ORDER.indexOf(x.id); return i < 0 ? 9 : i; }; return f(a) - f(b); });
+const lcFirst = (s) => (/^[A-Z]{2,}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+export { lcFirst };
+
 const KIND_LABEL = { span: "Span", circuit_n1: "Circuit N-1", primary_asset: "Primary asset" };
 export const gbp = (v) => {
   v = Number(v) || 0;
@@ -62,7 +69,7 @@ export function createRiskPanel(parent, { onSelect }) {
       return `<li><button class="rk-card${it.id === sel ? " on" : ""}${it._new ? " new" : ""}" data-id="${esc(it.id)}">
         <span class="rk-rank">${it.rank}</span>
         <span class="rk-body">
-          ${it.act_now ? '<span class="rk-actb">Act now</span>' : ""}<span class="rk-kick">${esc(KIND_LABEL[it.kind] ?? it.kind)}${it.p_fail != null ? ` · p(fail) ${Math.round(it.p_fail * 100)}%` : ""}</span>
+          ${it.act_now ? '<span class="rk-chip">Act now</span>' : ""}<span class="rk-kick">${esc(KIND_LABEL[it.kind] ?? it.kind)}${it.p_fail != null ? ` · p(fail) ${Math.round(it.p_fail * 100)}%` : ""}</span>
           <span class="rk-title">${esc(tidy(it.title))}</span>
           <span class="rk-money">${gbp(tot)}<small>exposure</small></span>
           <span class="rk-bar"><i style="width:${Math.max(3, (tot / maxScore) * 100)}%"></i></span>
@@ -74,6 +81,7 @@ export function createRiskPanel(parent, { onSelect }) {
   }
   const pick = (e) => {
     const b = e.target.closest(".rk-card, .rk-actrow");
+    if (b?.classList.contains("rk-actrow")) b.classList.toggle("open");
     if (b) select(b.dataset.id, true);
   };
   list.addEventListener("click", pick);
@@ -137,7 +145,8 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
         <div class="pl-money ${best.gbp === i ? "best" : ""}"><span class="v">${gbp(m.gbp)}</span><span class="l">expected cost</span></div>
         <div class="pl-metrics">${M("customers_off", "customers off")}${M("restored", m.restLabel)}${M("psr", "PSR protected (est.)")}${M("cml", "expected CML (min)")}</div>
         <div class="pl-small">${num(m.sorties)} sorties · ${num(m.work_orders)} work orders · ${num(m.generators)} generators</div>
-        <div class="pl-change">TuringDB change <code>${esc(v.change_id ?? "pending")}</code></div>
+        <div class="pl-change">TuringDB change <code>${esc(chgLabel(v.change_id))}</code></div>
+        <div class="sd-ph">${PLACEHOLDER_NOTE}</div>
         ${approval ? (merged ? `<div class="pl-done">${approvalLine(approval)}</div>` : `<div class="pl-done mu">Discarded (change deleted)</div>`)
           : `<button class="sd-approve" data-id="${esc(v.id)}">Approve</button>`}
         <details data-k="${esc(v.id)}:r" ${open.has(v.id + ":r") ? "open" : ""}><summary>Restore steps ${restoreBy[v.id] ? `(${restoreBy[v.id].length})` : ""}</summary><ul class="pl-steps">${rs || '<li class="mu">None yet.</li>'}</ul></details>
@@ -152,8 +161,25 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
     try { await onApprove(b.dataset.id); } catch (err) { b.disabled = false; b.textContent = "Approve"; toast("Approve failed: " + err.message); }
   });
 
+  const pretty = (ev) => {
+    const t = String(ev.text ?? "");
+    if (ev.kind === "tool_call") {
+      const m = /^(\w+)\s*(\{.*\})?\s*$/s.exec(t);
+      if (!m) return t;
+      let args = "";
+      try { args = m[2] ? Object.values(JSON.parse(m[2])).filter((v) => typeof v !== "object").join(", ") : ""; } catch { args = ""; }
+      return args ? `${m[1]} · ${args}` : m[1];
+    }
+    if (ev.kind === "tool_result") {
+      const ms = /\((\d+)\s*ms\)/.exec(t)?.[1];
+      return ev.cypher ? `Ran a graph query${ms ? ` (${ms} ms)` : ""}` : t;
+    }
+    return t;
+  };
   let lastKey = "";
   feed.addEventListener("click", (e) => {
+    const mb = e.target.closest(".more-chip");
+    if (mb) { const o = mb.closest(".ag-row").classList.toggle("open"); mb.textContent = o ? "less" : "more"; return; }
     const b = e.target.closest(".cy-chip");
     if (!b) return;
     const pre = b.nextElementSibling;
@@ -161,14 +187,15 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
     b.setAttribute("aria-expanded", String(!pre.hidden));
   });
   function addFeed(ev) {
+    const k = ev.kind ?? "thought";
+    if (k === "tool_result" && !ev.cypher && /returned [\d,]+ characters/i.test(ev.text ?? "")) return;
     const key = ev.agent + "|" + ev.text;
     if (key === lastKey) return;
     lastKey = key;
     feedEmpty.hidden = true;
     const li = document.createElement("li");
-    const k = ev.kind ?? "thought";
     li.className = `ag-row k-${k}`;
-    li.innerHTML = `<span class="ag-badge a-${esc(ev.agent)}">${esc(ev.agent)}</span><div><p class="tx">${k === "tool_call" ? `` : ""}${k === "fallback" ? '<span class="fb">fallback</span> ' : ""}${esc(pretty(ev))}</p>${ev.why ? `<p class="why">${esc(ev.why)}</p>` : ""}${ev.cypher ? `<button class="cy-chip" aria-expanded="false">Cypher</button><pre class="cy" hidden>${esc(ev.cypher)}</pre>` : ""}</div><time>${ev._at ?? ""}</time>`;
+    li.innerHTML = `<span class="ag-badge a-${esc(ev.agent)}">${esc(ev.agent)}</span><div><p class="tx">${k === "fallback" ? '<span class="fb">fallback</span> ' : ""}${esc(pretty(ev))}</p>${k === "decision" && String(ev.text).length > 240 ? '<button class="more-chip">more</button>' : ""}${ev.why ? `<p class="why">${esc(ev.why)}</p>` : ""}${ev.cypher ? `<button class="cy-chip" aria-expanded="false">Cypher</button><pre class="cy" hidden>${esc(ev.cypher)}</pre>` : ""}</div><time>${ev._at ?? ""}</time>`;
     feed.prepend(li);
     while (feed.children.length > 240) feed.lastChild.remove();
   }
@@ -187,6 +214,7 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
     addVariant(v) {
       const k = variants.findIndex((x) => x.id === v.id);
       k >= 0 ? (variants[k] = v) : variants.push(v);
+      sortVariants(variants);
       renderPlans();
     },
     setRestore(ev) { restoreBy[ev.variant] = ev.plans ?? []; renderPlans(); },
@@ -195,14 +223,15 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
     getApproval: () => approval,
     variantCount: () => variants.length,
     setAudit(rows) {
+      const nameOf = (s) => variants.reduce((t, v) => t.split(v.id).join(v.name), String(s ?? ""));
       const box = up.querySelector(".au-list");
       if (!rows.length) { box.innerHTML = '<p class="au-empty">Nothing recorded yet.</p>'; return; }
       box.innerHTML = rows.map((r) => {
         const st = r.review_status ?? r.status ?? "";
         const when = r.at ?? r.ts ?? r.time ?? "";
-        return `<div class="au-row"><div class="au-top"><span class="ag-badge a-${esc(r.agent ?? "controller")}">${esc(r.agent ?? "controller")}</span><span class="au-act">${esc(r.action ?? r.kind ?? "")}</span><span class="gk-tag ${/approv|accept|merg/i.test(st) ? "ok" : ""}">${esc(String(st).replace(/_/g, " "))}</span></div>
-          ${r.why ? `<p class="why">${esc(r.why)}</p>` : ""}
-          <p class="au-meta">${r.approved_by ? `Approved by <b>${esc(r.approved_by)}</b> · ` : ""}${r.change_id ? `change <code>${esc(r.change_id)}</code>` : ""}${r.commit ? ` · commit <code>${esc(String(r.commit).slice(0, 12))}</code>` : ""}${when ? ` · ${esc(String(when).slice(0, 19).replace("T", " "))}` : ""}</p></div>`;
+        return `<div class="au-row"><div class="au-top"><span class="ag-badge a-${esc(r.agent ?? "controller")}">${esc(r.agent ?? "controller")}</span><span class="au-act">${esc(nameOf(r.action ?? r.kind ?? ""))}</span><span class="gk-tag ${/approv|accept|merg/i.test(st) ? "ok" : ""}">${esc(String(st).replace(/_/g, " "))}</span></div>
+          ${r.why ? `<p class="why">${esc(nameOf(r.why))}</p>` : ""}
+          <p class="au-meta">${r.approved_by ? `Approved by <b>${esc(r.approved_by)}</b> · ` : ""}${r.change_id ? `change <code>${esc(chgLabel(r.change_id))}</code>` : ""}${r.commit ? ` · commit <code>${esc(String(r.commit).slice(0, 12))}</code>` : ""}${when ? ` · ${esc(String(when).slice(0, 19).replace("T", " "))}` : ""}</p></div>`;
       }).join("");
     },
     reset() {
@@ -218,19 +247,23 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
 
 // ------------------------------------------------------------------ eval modal
 export function showEval(modal, report) {
-  const list = report.scenarios ?? report.results ?? report.items ?? [];
-  const ok = (s) => !!(s.passed ?? s.ok ?? s.found ?? s.success);
-  const score = report.score ?? list.filter(ok).length;
-  const total = report.total ?? report.max ?? (list.length || 4);
-  const ev = (s) => {
-    const e = s.evidence ?? s.detail ?? s.details ?? "";
-    return Array.isArray(e) ? e : typeof e === "object" ? Object.entries(e).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`) : [e];
+  const list = report.scenarios ?? report.results ?? [];
+  const total = report.out_of ?? report.total ?? (list.length || 4);
+  const score = report.score ?? list.filter((s) => s.passed).length;
+  const base = report.baseline?.score;
+  const item = (e) => {
+    if (e == null) return "";
+    if (typeof e !== "object") return `<p>${esc(e)}</p>`;
+    const reasons = (e.reasons ?? []).map((r) => `<li>${esc(r)}</li>`).join("");
+    return `<div class="md-ev"><b>${e.rank != null ? `#${esc(e.rank)} ` : ""}${esc(e.title ?? e.id ?? "")}</b>${e.note ? `<span class="mu"> · ${esc(e.note)}</span>` : ""}${reasons ? `<ul>${reasons}</ul>` : ""}</div>`;
   };
   modal.innerHTML = `<div class="md-card" role="dialog" aria-label="Evaluation"><button class="md-x" aria-label="Close">×</button>
     <p class="gk-k">Evaluation · hidden scenarios found unaided</p>
     <div class="md-score"><b>${esc(score)}</b><span>/ ${esc(total)}</span></div>
-    <ul class="md-list">${list.map((s) => `<li class="${ok(s) ? "ok" : "no"}"><div class="md-h"><span class="md-tick">${ok(s) ? "✓" : "✗"}</span><b>${esc(s.name ?? s.title ?? s.id ?? "Scenario")}</b></div>${ev(s).filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join("")}</li>`).join("") || "<li>No scenarios in the report.</li>"}</ul>
-    ${report.note ? `<p class="mu">${esc(report.note)}</p>` : ""}</div>`;
+    <p class="md-line">Agents: <b>${esc(score)}/${esc(total)}</b>${base != null ? ` · Baseline (no LLM): <b>${esc(base)}/${esc(total)}</b>` : ""}</p>
+    ${report.summary ? `<p class="mu md-sum">${esc(report.summary)}</p>` : ""}
+    <ul class="md-list">${list.map((s) => `<li class="${s.passed ? "ok" : "no"}"><div class="md-h"><span class="md-tick">${s.passed ? "✓" : "✗"}</span><b>${esc(s.name ?? s.id ?? "Scenario")}</b>${s.baseline_passed != null ? `<span class="gk-tag ${s.baseline_passed ? "ok" : ""}">baseline ${s.baseline_passed ? "✓" : "✗"}</span>` : ""}</div>
+      ${s.what_the_data_says ? `<p>${esc(s.what_the_data_says)}</p>` : ""}${s.count != null ? `<p>${esc(s.count)} of ${esc(s.needed)} needed</p>` : ""}${(Array.isArray(s.evidence) ? s.evidence : [s.evidence]).map(item).join("")}</li>`).join("") || "<li>No scenarios in the report.</li>"}</ul></div>`;
   modal.hidden = false;
   const close = () => (modal.hidden = true);
   modal.querySelector(".md-x").onclick = close;

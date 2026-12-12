@@ -9,7 +9,15 @@ export function createDirector(map, onChange) {
   const el = map.renderer.domElement;
 
   const HOME = { x: 300, z: -250, dist: 14200, az: 0.32, el: 0.68 };
-  const fly = (to, ms = 1600) => { map.flyTo(to, ms); flyUntil = performance.now() + ms; };
+  // keep the framed point centred in the part of the map the panels leave free
+  const panelW = (cls) => { const e = document.querySelector(`.gk-panel.${cls}`); const off = document.documentElement.classList.contains(cls === "left" ? "lp-off" : "rp-off"); return off || !e ? 0 : e.offsetWidth + 16; };
+  const shift = (to) => {
+    const sx = (panelW("left") - panelW("right")) / 2;
+    const dist = to.dist ?? map.view.dist, az = to.az ?? map.view.az;
+    const upp = (2 * dist * Math.tan((map.camera.fov * Math.PI) / 360)) / Math.max(1, el.clientHeight);
+    return { ...to, x: (to.x ?? map.view.target.x) - Math.cos(az) * sx * upp, z: (to.z ?? map.view.target.z) - Math.sin(az) * sx * upp };
+  };
+  const fly = (to, ms = 1600) => { map.flyTo(shift(to), ms); flyUntil = performance.now() + ms; };
 
   const stop = () => { if (follow) { follow = false; mode = "user"; onChange?.(false); } };
   let down = false;
@@ -36,7 +44,8 @@ export function createDirector(map, onChange) {
       onChange?.(follow);
     },
     get mode() { return mode; },
-    overview(force) { if (!follow && !force) return; mode = "overview"; fly(HOME, 1800); },
+    overview(force, ms = 1800) { if (!follow && !force) return; mode = "overview"; fly(HOME, ms); },
+    focus(p, dist = 9000) { fly({ x: p.x, z: p.z, dist, el: 0.8, az: 0.2 }, 1600); },
     storm(stormState) { if (!follow) return; mode = "storm"; stormRef = stormState; fly({ x: stormState.x || 0, z: stormState.z || 0, dist: 9500, el: 0.85, az: 0.15 }, 1800); },
     /** pts: [{x,z}] the item's spans / path; explicit user picks pass force=true */
     risk(pts, force) {
@@ -50,8 +59,9 @@ export function createDirector(map, onChange) {
       if (!follow || mode !== "storm" || !stormRef?.active) return;
       if (performance.now() < flyUntil) return;
       const k = Math.min(1, dt * 1.2);
-      map.view.target.x += (stormRef.x - map.view.target.x) * k;
-      map.view.target.z += (stormRef.z - map.view.target.z) * k;
+      const t = shift({ x: stormRef.x, z: stormRef.z, dist: map.view.dist, az: map.view.az });
+      map.view.target.x += (t.x - map.view.target.x) * k;
+      map.view.target.z += (t.z - map.view.target.z) * k;
     },
   };
 }

@@ -28,6 +28,7 @@ export function createOps(map, idx, clock, fx) {
     map.add(g);
     const l = map.addLabel(label, { x: p.x, y: 70, z: p.z }, "accent");
     l.el.classList.add("sd-hub");
+    l.dy = 18;
     return { g, bar, mat, l };
   }
 

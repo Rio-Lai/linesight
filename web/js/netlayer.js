@@ -163,6 +163,7 @@ export function createNetLayer(map, net, idx) {
   for (const d of idx.depots.values()) {
     const l = map.addLabel(/depot/i.test(d.name) ? d.name : d.name + " depot", { x: d.x, y: 12, z: d.z }, "accent");
     l.el.classList.add("sd-sub", "depot");
+    l.dy = 14;
   }
   const labelLayer = map.renderer.domElement.parentElement.querySelector(".gk-labels");
 
@@ -215,6 +216,7 @@ export function createNetLayer(map, net, idx) {
     },
     setDim(on) { for (const g of groups.values()) g.mat.opacity = on ? 0.32 : g.tier === "t11" ? 0.95 : 1; },
     setFar(far) { labelLayer?.classList.toggle("far", far); },
+    setNear(f) { labelLayer?.classList.toggle("near", f); },
     setVeryFar(f) { labelLayer?.classList.toggle("vfar", f); },
   };
   return api;

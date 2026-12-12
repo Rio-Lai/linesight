@@ -1,6 +1,6 @@
 // "Compare plans" sheet: centred over the lower map when both variants are ready; dismisses to a header pill.
 import { esc, toast } from "../kit/ui.js";
-import { normMetrics, ROWS, winners, gbp, num, approvalLine } from "./panels.js";
+import { normMetrics, ROWS, winners, gbp, num, approvalLine, chgLabel, lcFirst, PLACEHOLDER_NOTE } from "./panels.js";
 
 export function createCompare(el, pill, { onApprove }) {
   let vs = [], ap = null, isOpen = false, auto = false;
@@ -25,9 +25,9 @@ export function createCompare(el, pill, { onApprove }) {
           const lab = k === "restored" ? m.restLabel : label;
           return `<span class="cp-v${win[k] === i ? " win" : ""}${gone ? " gone" : ""}">${(fmt[k] ?? num)(m[k])}${win[k] === i ? '<i>best</i>' : ""}</span>`;
         }).join("")}`).join("")}
-        <span class="cp-l">Resources</span>${vs.map((v) => { const m = normMetrics(v.metrics); return `<span class="cp-s">${num(m.sorties)} sorties · ${num(m.work_orders)} work orders · ${num(m.generators)} generators<br><code>${esc(v.change_id ?? "pending")}</code></span>`; }).join("")}
-        <span class="cp-l">Differences</span>${vs.map((v, i) => `<span class="cp-d">${wins[i].length ? "Wins on " + esc(wins[i].join(", ")) : "No outright wins"}</span>`).join("")}
-      </div></div>`;
+        <span class="cp-l">Resources</span>${vs.map((v) => { const m = normMetrics(v.metrics); return `<span class="cp-s">${num(m.sorties)} sorties · ${num(m.work_orders)} work orders · ${num(m.generators)} generators<br>TuringDB change <code>${esc(chgLabel(v.change_id))}</code></span>`; }).join("")}
+        <span class="cp-l">Differences</span>${vs.map((v, i) => `<span class="cp-d">${wins[i].length ? "Wins on " + esc(wins[i].map(lcFirst).join(", ")) : "No outright wins"}</span>`).join("")}
+      </div><p class="sd-ph">${PLACEHOLDER_NOTE}</p></div>`;
   }
   const show = (on) => {
     isOpen = on;

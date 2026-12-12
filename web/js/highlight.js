@@ -55,7 +55,7 @@ export function createBeacons(map, idx) {
     beam.position.y = h / 2;
     group.add(beam);
     const rings = [0, 1].map((k) => {
-      const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+      const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }));
       r.position.y = 7;
       r.renderOrder = 6;
       group.add(r);
@@ -63,7 +63,7 @@ export function createBeacons(map, idx) {
     });
     const core = addMarkers(map, [{ x: p.x, y: 12, z: p.z }], { color: "--ir", size: top ? 15 : 11, shape: "circle", order: 7 });
     map.add(group);
-    const b = { item, group, beam, rings, core, size: top ? 280 : 190, sel: false, born: performance.now(), x: p.x, z: p.z };
+    const b = { item, group, beam, rings, core, size: top ? 170 : 110, sel: false, born: performance.now(), x: p.x, z: p.z };
     beams.push(b);
     byId.set(item.id, b);
     return b;
@@ -78,13 +78,13 @@ export function createBeacons(map, idx) {
       for (const b of beams) {
         const age = Math.min(1, (now - b.born) / 700);
         const boost = b.sel ? 1.7 : 1;
-        b.beam.material.opacity = (0.22 + 0.12 * Math.sin(t * 2.4 + b.x)) * age * (b.sel ? 1.6 : 1);
+        b.beam.material.opacity = (0.14 + 0.08 * Math.sin(t * 2.4 + b.x)) * age * (b.sel ? 1.6 : 1);
         b.beam.scale.y = (b.sel ? 1.25 : 1) * (b.beam.position.y * 2) * age || 1;
         for (const r of b.rings) {
           const k = (t * 0.6 + r.off) % 1;
           const s = (14 + b.size * boost * k) * age;
           r.mesh.scale.set(s, 1, s);
-          r.mesh.material.opacity = 0.85 * (1 - k) * age;
+          r.mesh.material.opacity = 0.5 * (1 - k) * age;
         }
       }
     },
