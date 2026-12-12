@@ -38,9 +38,9 @@ const tierOf = (v, kind) => {
   return n >= 100 ? "t132" : n >= 30 ? "t33" : "t11";
 };
 const TIER = {
-  t132: { y: 40, w: 5.2, label: "132 kV" },
-  t33: { y: 28, w: 3.3, label: "33 kV" },
-  t11: { y: 18, w: 1.9, label: "11 kV" },
+  t132: { y: 40, w: 2.0, label: "132 kV" },
+  t33: { y: 28, w: 1.3, label: "33 kV" },
+  t11: { y: 18, w: 1.0, label: "11 kV" },
 };
 
 /** Round / square / diamond / ring markers at a fixed on-screen size. */
@@ -81,6 +81,7 @@ export function createNetLayer(map, net, idx) {
     return out.copy(ramp[i]).lerp(ramp[i + 1], f - i);
   };
   const tmp = new THREE.Color();
+  const GREY = new THREE.Color("#8a918d");
 
   function group(tier, cable) {
     const key = tier + (cable ? "c" : "o");
@@ -112,7 +113,9 @@ export function createNetLayer(map, net, idx) {
       if (k < 1) k = 1;
       const cable = s.type === "cable";
       const g = group(tierOf(s.voltage ?? line.voltage, line.kind), cable);
-      rampAt(hiValue(s), c);
+      const hv = hiValue(s);
+      rampAt(hv, c);
+      { const f = Math.min(3.999, Math.max(0, hv - 1)), i0 = Math.floor(f), K = [0.06, 0.18, 0.5, 0.9, 1], kk = K[i0] + (K[i0 + 1] - K[i0]) * (f - i0); c.lerp(GREY, 1 - kk); }
       const dim = cable ? 0.5 : 1;
       push(g, pts[k - 1], pts[k], [c.r * dim, c.g * dim, c.b * dim], s.sid);
     });

@@ -20,8 +20,7 @@ export function createTimeBar(el, onFollow) {
       fill.style.width = dot.style.left = `${k * 100}%`;
       gust.textContent = gustMs ? Math.round(gustMs) : "–";
       const ph = 0.5 + 0.5 * Math.sin(performance.now() / 420);
-      gust.style.transform = gustMs ? `scale(${1 + 0.1 * ph})` : "";
-      gust.style.textShadow = gustMs ? `0 0 ${4 + 14 * ph}px var(--storm)` : "";
+      void ph;
     },
     setFollow(on) { btn.classList.toggle("on", on); btn.setAttribute("aria-pressed", String(on)); },
     pip(agent, state) {

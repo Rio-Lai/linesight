@@ -282,7 +282,20 @@ for (const [id, cls, side] of [["#foldL", "lp-off", "l"], ["#foldR", "rp-off", "
 }
 
 // ---------------------------------------------------------------- frame loop
-let gustShown = 0, playT = 0;
+let gustShown = 0, playT = 0, colT = 0;
+const labelBox = $("#stage").querySelector(".gk-labels");
+function declutter() {
+  const els = [...labelBox.children].filter((e) => e.style.display !== "none" && getComputedStyle(e).visibility !== "hidden");
+  const pr = (e) => (e.classList.contains("play") ? 0 : e.classList.contains("sd-find") ? 1 : e.classList.contains("sd-hub") ? 2 : 3);
+  els.sort((a, b) => pr(a) - pr(b));
+  const placed = [];
+  for (const e of els) {
+    const r = e.getBoundingClientRect();
+    const hit = placed.some((p) => r.left < p.right + 2 && r.right > p.left - 2 && r.top < p.bottom + 1 && r.bottom > p.top - 1);
+    e.classList.toggle("sd-skip", hit);
+    if (!hit) placed.push(r);
+  }
+}
 function playSet() {
   const s = new Set();
   const add = (sid) => { if (idx.subs.has(sid)) s.add(sid); };
@@ -307,6 +320,7 @@ map.onFrame((dt, now) => {
   netLayer.setFar(d > 9000);
   netLayer.setVeryFar(d > 30000);
   netLayer.setNear(d < 3500);
+  if ((colT += dt) > 0.25) { colT = 0; declutter(); }
   if ((playT += dt) > 0.5) { playT = 0; netLayer.setPlay(playSet()); }
 });
 

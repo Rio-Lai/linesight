@@ -50,7 +50,7 @@ export function createGraphView(el) {
         const d = `M${xs[i]},${ys[i]} C${(xs[i] + xs[i + 1]) / 2},${ys[i]} ${(xs[i] + xs[i + 1]) / 2},${ys[i + 1]} ${xs[i + 1]},${ys[i + 1]}`;
         s += `<path d="${d}" class="gv-edge"/><path d="${d}" class="gv-run" style="animation-delay:${(i * 0.35).toFixed(2)}s"/>`;
         const raw = (item.path_edges ?? [])[i];
-        if (raw && step > 70) s += `<text x="${(xs[i] + xs[i + 1]) / 2}" y="${(ys[i] + ys[i + 1]) / 2 + 4}" class="gv-el">${esc(rel(raw))}</text>`;
+        if (raw && step > 70) s += `<text x="${(xs[i] + xs[i + 1]) / 2}" y="${(ys[i] + ys[i + 1]) / 2 - 10}" class="gv-el">${esc(rel(raw))}</text>`;
       }
       const label = (x, y0, nd, up) => {
         const lines = wrap(nd.name ?? nd.label ?? nd.sid);

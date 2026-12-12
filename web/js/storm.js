@@ -30,7 +30,7 @@ export function createStorm(map, clock) {
   const { THREE } = map;
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(cssVar("--scan") || "#5b8cff") }, uAlpha: { value: 0 }, uDir: { value: new THREE.Vector2(1, 0) } },
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color("#6a8c99") }, uAlpha: { value: 0 }, uDir: { value: new THREE.Vector2(1, 0) } },
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   mesh.rotation.x = -Math.PI / 2;
@@ -38,7 +38,6 @@ export function createStorm(map, clock) {
   mesh.renderOrder = 5;
   mesh.visible = false;
   map.add(mesh);
-  map.onTheme(() => mat.uniforms.uColor.value.set(cssVar("--scan") || "#5b8cff"));
 
   let track = []; // [{t, x, z, r, gust}]
   let trackLine = null;
@@ -77,7 +76,7 @@ export function createStorm(map, clock) {
       mesh.visible = fade > 0.01;
       state.active = mesh.visible;
       const dd = Math.min(1, Math.max(0, (map.view.dist - 2500) / 6500));
-      mat.uniforms.uAlpha.value = Math.max(0, fade) * (0.22 + 0.78 * dd * dd * (3 - 2 * dd));
+      mat.uniforms.uAlpha.value = Math.max(0, fade) * 0.5 * (0.22 + 0.78 * dd * dd * (3 - 2 * dd));
       mesh.position.x = s.x; mesh.position.z = s.z;
       const R = s.r * 1.35;
       mesh.scale.set(R, R, R);

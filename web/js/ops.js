@@ -27,7 +27,7 @@ export function createOps(map, idx, clock, fx) {
     bar.rotation.y = -1.0; // open
     map.add(g);
     const l = map.addLabel(label, { x: p.x, y: 70, z: p.z }, "accent");
-    l.el.classList.add("sd-hub");
+    l.el.classList.add("sd-hub", "sd-nop");
     l.dy = 18;
     return { g, bar, mat, l };
   }
