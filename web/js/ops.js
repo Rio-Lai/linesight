@@ -35,7 +35,7 @@ export function createOps(map, idx, clock, fx) {
   function relight(sid) {
     const L = idx.lines.get(sid);
     if (!L || L.pts.length < 2) return null;
-    const line = map.addLine(L.pts.map((p) => ({ ...p, y: 34 })), { color: "--accent", width: 5, opacity: 0.01 });
+    const line = map.addLine(L.pts.map((p) => ({ ...p, y: 20 })), { color: "--accent", width: 2.5, opacity: 0.01 });
     line.renderOrder = 9;
     objs.push(line);
     return line;

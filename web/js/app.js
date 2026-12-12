@@ -208,8 +208,10 @@ api.on("story.phase", (ev) => {
   if (["storm", "watch", "risk", "risk_top", "mission", "findings", "restore", "dispatch"].includes(ph)) right.showTab("agents");
   if (ph === "storm") director.storm(storm.state);
   clearTimeout(pathTimer);
-  if (ph === "risk_top" && ev.item_id) { risk.select(ev.item_id, false); pathTimer = setTimeout(() => { if (!graph.isPinned()) graph.hide(); }, 8000 / SPEED); }
+  // the knock-on path holds from risk_top (22 s) until mission (31 s): ~9 s of story time, pause-safe
+  if (ph === "risk_top" && ev.item_id) risk.select(ev.item_id, false);
   if (ph === "mission" && !graph.isPinned()) graph.hide();
+  if (ph === "restore" && director.follow) director.overview();
   if (ph === "plans") { right.showTab("plans"); compare.open(); director.overview(); }
   if (ph === "approved") { right.showTab("audit"); refreshAudit(); }
 });
@@ -242,7 +244,7 @@ addEventListener("keydown", (e) => {
     if (!pauseBtn.hidden && !e.repeat) ctl("step");
     return;
   }
-  if (pauseBtn.hidden || /INPUT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName ?? "")) return;
+  if (pauseBtn.hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? "")) return;
   if (e.code === "KeyP") { e.preventDefault(); ctl(clock.paused ? "resume" : "pause"); }
   if (e.code === "ArrowRight") { e.preventDefault(); ctl("step"); }
 }, true);

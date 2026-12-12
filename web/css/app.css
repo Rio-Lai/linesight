@@ -632,3 +632,10 @@ pre.cy{font-size:11.5px}
 .sd-graph{bottom:190px}
 .sd-credits .cr-txt{background:color-mix(in srgb,var(--bg) 80%,transparent);padding:1px 6px;border-radius:4px}.sd-credits .cr-txt:empty{display:none}
 @media (max-width:1440px){.ag-chip b{font-size:8.5px;letter-spacing:0}.ag-chip{padding:6px 0}}
+
+/* ---- lead: review fixes (17:06) ---- */
+.sd-caption{z-index:10;max-width:calc(100vw - var(--lwe) - var(--rwe) - 260px)}
+body:has(#sheet:not([hidden])) .sd-caption{bottom:auto;top:84px}
+.ag-chip span{font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0 3px;box-sizing:border-box}
+.ag-chip b{max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:0 3px;box-sizing:border-box}
+@media (max-width:1440px){.sd-caption{font-size:13px}}

@@ -14,11 +14,13 @@ export function createDeclutter(labelBox) {
   function run() {
     const els = [...labelBox.children].filter((e) => e.style.display !== "none" && getComputedStyle(e).visibility !== "hidden");
     els.sort((a, b) => pr(a) - pr(b));
-    const placed = [];
+    // panels and map controls count as already placed, so labels never peek out beside or under them
+    const placed = [...document.querySelectorAll(".gk-panel, .sd-mapctl, .sd-timebar")]
+      .map((o) => o.getBoundingClientRect()).filter((r) => r.width > 40 && r.right > 0 && r.left < innerWidth);
     for (const e of els) {
       e.classList.remove("sd-skip"); // measure unhidden
       const r = e.getBoundingClientRect();
-      const hit = placed.some((p) => r.left < p.right + 3 && r.right > p.left - 3 && r.top < p.bottom + 2 && r.bottom > p.top - 2);
+      const hit = placed.some((p) => r.left < p.right + 8 && r.right > p.left - 8 && r.top < p.bottom + 5 && r.bottom > p.top - 5);
       e.classList.toggle("sd-skip", hit);
       if (!hit) placed.push(r);
     }

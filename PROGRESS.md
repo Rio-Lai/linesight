@@ -1,11 +1,28 @@
 # Progress
 
 ## Needs from you
-- **Nothing blocking. Ready for the Loom.** Final docs check (Opus) applied; my server is stopped and the test changes are cleaned up (only change 1, not ours, is open).
+- **Nothing blocking. Polish round done (17:08); ready for the Loom.** Your 11 points are in; see the 17:08 status below.
+  The review servers are stopped. Builders' replay checks may have left unapproved test changes, so run the cleanup below.
 - Before recording: `! uv run python scripts/cleanup_changes.py --delete` (clears Linesight's unapproved test
   changes; never touches others), then `scripts/dev.sh`, open http://127.0.0.1:8000 full screen, Replay selected,
   Presenter on, and follow VOICEOVER.md. Approve takes two clicks.
 - FYI: the `storm_desk_scratch` graph stays on the TuringDB server (no API to delete it; D17).
+
+## Status (17:08): polish round done
+- 1 Findings now appear as each drone reaches its span (~44–51 s), not at planning time.
+- 2 Every drone is a tailsitter with a payload ring: LiDAR (yellow) and RGB + thermal (blue) appear in the preset; UV
+  corona (purple) is in the legend, but no preset sortie needs it. Click a drone for sortie, plan, payload, target, ETA.
+- 3 Presenter mode: the knock-on path holds from 22 s to 31 s, captions are held long enough to read, and the camera
+  pulls back at Restore. Space = Step, P = Pause.
+- 4 Legend (bottom-left), open for the first ~20 s in presenter mode. 5 Real network: banner, fictional network faded,
+  camera fit, stats card; off restores the view. 6 Fainter 11 kV when zoomed out; label de-clutter also keeps labels out
+  from under the panels and controls.
+- 7 Map controls (Plain/OSM, + − All, Map only) and credits. 8 Square panel tabs, vertical Risk / Operations when
+  collapsed. 9 Timeline labels sit under the bar. 10 Chips, header pills and the Choose a plan pill are tidied.
+- 11 Voice toggle (off by default), cue table in VOICEOVER.md. Tested with a simulated recogniser only.
+- The Opus reviewer stepped through the replay at 1600 and 1280 px. Its four blocking issues are fixed: the legend
+  covered the caption, the plan sheet covered the caption, the caption overlapped the map controls at 1280 px, and P
+  did nothing after a button click.
 
 ## Status (16:52): final polish round in progress (hard stop 17:30)
 - Your 11 polish points from the PDF are split across four Sonnet builders: A (drones and findings timing, points 1–2),

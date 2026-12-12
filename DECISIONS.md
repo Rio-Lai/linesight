@@ -97,3 +97,15 @@ search space is small), and an agent's reorder is kept only if it doesn't worsen
 wherever the objectives genuinely conflict. Disclosure: getting a clear, realistic preset also involved choosing the
 findings seed (`storm-severn-42`) and a 120-minute horizon for "PSR protected" (generator or back-feed within 2 h).
 These are scenario parameters, stated here and in the code, not results.
+
+## D19 Final polish round (17:00)
+- Findings are queued and revealed only when the drone reaches the span (story ~44–51 s); flights were sped up, not
+  re-timed on the server, so the recorded run is unchanged.
+- Drone payload is derived per sortie from its sensors and reasons: UV corona for alarm / partial discharge targets,
+  LiDAR when vegetation drives at least half its spans, otherwise RGB zoom + thermal. The preset uses LiDAR and
+  RGB + thermal only (no alarm span is in a sortie); the legend still lists UV corona.
+- Space = Step (one phase), P = pause. The knock-on path closes itself after ~8 s unless pinned; captions stay up for
+  at least max(3.5 s, words / 2.5 per s).
+- Voice uses the browser's Web Speech API (no LLM, no service of ours). Note: in Chrome that recogniser itself sends
+  audio to Google's speech service. It is off by default and only ever calls Step.
+- The legend shows line health as colour (that is what the map draws) and voltage as line weight.
