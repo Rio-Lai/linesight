@@ -2,9 +2,21 @@
 
 ## Needs from you
 - **Two stray TuringDB changes (8 and 9)** from an early smoke test are still open (unsubmitted; main is unaffected).
-  Builder B's attempt to delete them was blocked by the permission check, so I've left them. If you want them gone:
-  `! uv run python -c "from storm_desk.db import Writer; w=Writer(); w.delete(8); w.delete(9)"`. Each run also
-  leaves its two plan changes open until you approve one; the app cleans up its own changes within a server session.
+  Deleting them was blocked by the permission check, so I've left them for you:
+  `! uv run python -c "from storm_desk.db import Writer; w=Writer(); w.delete(8); w.delete(9)"`.
+- **FYI: a tiny scratch graph `storm_desk_scratch`** now exists on the TuringDB server (3 nodes). I used it to prove
+  `CHANGE SUBMIT` works without putting a rehearsal merge into energy_grid's main. Harmless; tell me if you want it gone.
+- **Decision for you before the demo:** the approve → merge path into energy_grid has been tested everywhere except the
+  final `CHANGE SUBMIT` on energy_grid itself (proven on the scratch graph). Every approval leaves a permanent commit in
+  energy_grid's history. I plan to do **one rehearsal approval** during the replay recording (~15:30) so the demo's
+  merge is not its first. Say no if you'd rather the first merge be the live one.
+
+## Status (14:50)
+- Everything in Milestones 1, 2 and 3 runs end to end: a live run takes ~63 s with no fallbacks (Watch → Risk →
+  two variants of Mission/Restore/Dispatch → two TuringDB changes → compare). Each variant wins on its own objective.
+- Eval mode in (deterministic baseline 4/4; see D14 for an honest note on the vegetation margin). 47 tests.
+- Product renamed in the UI and PLAN: Linesight by RealityUAV (D13).
+- Now: Opus frontend review. Next: fixes, record the demo replay, README, screenshots.
 
 ## Status (14:38)
 - Backend core, Risk, API/SSE, write-back, Mission/Restore/Dispatch, real-network layer and a first UI pass all
@@ -34,3 +46,6 @@
 - 14:20 Shared foundation (config, db, geo, agent interface) committed; four builders launched.
 - 14:24–14:33 Builders B, D, A, C delivered. Risk scoring revised twice (joint N-1 probability, restorability, act-now flags).
 - 14:36 Backend review (Opus): fixes dispatched to B and D.
+- 14:41 First full live run: 64 s, no fallbacks; found a variant metrics anomaly, fixed thread-shared state.
+- 14:44 Eval mode; vegetation recurrence signal; second live run clean. Committed.
+- 14:48 Frontend review (Opus) started.
