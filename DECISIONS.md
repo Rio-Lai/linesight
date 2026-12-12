@@ -38,3 +38,9 @@ its real agent text, paced to ~90 s. Live mode sits beside it. Approve does a re
 **D9 (14:30) Storm preset is fictional ("Storm Severn, demo preset").** The track is chosen so the storm crosses the
 areas where the data has history (Herefordshire, Worcestershire); Risk still has to find the weak points among
 hundreds of spans in the path.
+
+**D10 (14:20) Four builders in parallel from the start, with Milestone 3's planning core pulled forward.** Milestone 0
+finished early, and the Mission/Restore/Dispatch maths depends only on the contracts in PLAN.md, not on the Risk
+agent. Split by file ownership in one working tree (A: data, storm, risk, agent loop; B: API, events, replay,
+write-back, real-network layer; C: web UI; D: mission, restore, dispatch). The lead wrote config/db/geo first so all
+four code against the same real interfaces. Only the lead commits, after review.
