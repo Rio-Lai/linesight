@@ -13,7 +13,7 @@ from typing import Any, Callable
 
 import anthropic
 
-from .. import config
+from .. import config, db
 
 MAX_RESULT_CHARS = 6000
 BUDGET_S = {"risk": 45.0}   # wall-clock budget per agent; others default to 25 s
@@ -158,6 +158,7 @@ def run_agent(*, agent: str, model: str, effort: str, system: str, user: str, to
             for b in uses:
                 tool = by_name.get(b.name)
                 t1 = time.perf_counter()
+                q0 = db.stats()["queries"]
                 status("tool", f"Using {b.name}.")
                 args = dict(b.input or {})
                 why_call = args.pop("reason", None)
@@ -176,7 +177,7 @@ def run_agent(*, agent: str, model: str, effort: str, system: str, user: str, to
                     body, is_err = _compact(out), False
                 except Exception as e:  # tool errors go back to the model
                     body, is_err, note = f"{type(e).__name__}: {e}", True, None
-                ms = int((time.perf_counter() - t1) * 1000)
+                ms = (time.perf_counter() - t1) * 1000
                 calls.append({"tool": b.name, "input": b.input, "ms": ms})
                 log("tool_result", (note or ("Tool error: " + body[:160] if is_err else f"{b.name} returned {len(body):,} characters")) + f" ({ms} ms)",
                     tool=b.name, cypher=cypher)

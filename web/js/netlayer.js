@@ -38,9 +38,9 @@ const tierOf = (v, kind) => {
   return n >= 100 ? "t132" : n >= 30 ? "t33" : "t11";
 };
 const TIER = {
-  t132: { y: 16, w: 5.2, label: "132 kV" },
-  t33: { y: 10, w: 3.3, label: "33 kV" },
-  t11: { y: 5, w: 1.9, label: "11 kV" },
+  t132: { y: 40, w: 5.2, label: "132 kV" },
+  t33: { y: 28, w: 3.3, label: "33 kV" },
+  t11: { y: 18, w: 1.9, label: "11 kV" },
 };
 
 /** Round / square / diamond / ring markers at a fixed on-screen size. */
@@ -88,7 +88,7 @@ export function createNetLayer(map, net, idx) {
     return groups.get(key);
   }
   function push(g, a, b, rgb, sid) {
-    const y = TIER[g.tier].y;
+    const y = g.cable ? 6 : TIER[g.tier].y;
     g.pos.push(a.x, y, a.z, b.x, y, b.z);
     g.base.push(rgb[0], rgb[1], rgb[2]);
     if (sid) segSlot.set(sid, { g, i: g.n });
@@ -149,16 +149,17 @@ export function createNetLayer(map, net, idx) {
   // ---- substations, depots, NOPs ----
   const subs = [...idx.subs.values()];
   const kindOf = (k) => (k === "gsp" ? 0 : k === "bsp" ? 1 : 2);
-  addMarkers(map, subs.filter((s) => s.kind === "primary"), { color: "--ink", size: 7, y: 20, shape: "circle" });
-  addMarkers(map, subs.filter((s) => s.kind === "bsp"), { color: "--ink", size: 11, y: 22, shape: "square" });
-  addMarkers(map, subs.filter((s) => s.kind === "gsp"), { color: "--ink", size: 15, y: 24, shape: "square" });
-  addMarkers(map, [...idx.nops.values()], { color: "--muted", size: 7, y: 8, shape: "ring" });
-  addMarkers(map, [...idx.depots.values()], { color: "--accent", size: 13, y: 8, shape: "diamond" });
+  addMarkers(map, subs.filter((s) => s.kind === "primary"), { color: "--ink", size: 7, y: 44, shape: "circle" });
+  addMarkers(map, subs.filter((s) => s.kind === "bsp"), { color: "--ink", size: 11, y: 46, shape: "square" });
+  addMarkers(map, subs.filter((s) => s.kind === "gsp"), { color: "--ink", size: 15, y: 48, shape: "square" });
+  addMarkers(map, [...idx.nops.values()], { color: "--muted", size: 7, y: 20, shape: "ring" });
+  addMarkers(map, [...idx.depots.values()], { color: "--accent", size: 13, y: 22, shape: "diamond" });
   const labelEls = [];
   for (const s of subs.sort((a, b) => kindOf(a.kind) - kindOf(b.kind))) {
     const l = map.addLabel(s.name, { x: s.x, y: 26, z: s.z }, s.kind === "primary" ? "muted" : "");
     l.el.classList.add("sd-sub", s.kind);
     labelEls.push(l.el);
+    l.el.dataset.sid = s.sid;
   }
   for (const d of idx.depots.values()) {
     const l = map.addLabel(/depot/i.test(d.name) ? d.name : d.name + " depot", { x: d.x, y: 12, z: d.z }, "accent");
@@ -214,8 +215,9 @@ export function createNetLayer(map, net, idx) {
       }
       if (work) flush();
     },
-    setDim(on) { for (const g of groups.values()) g.mat.opacity = on ? 0.32 : g.tier === "t11" ? 0.95 : 1; },
+    setDim(on) { for (const g of groups.values()) g.mat.opacity = on ? 0.2 : g.tier === "t11" ? 0.95 : 1; },
     setFar(far) { labelLayer?.classList.toggle("far", far); },
+    setPlay(set) { for (const e of labelEls) e.classList.toggle("play", set.has(e.dataset.sid)); },
     setNear(f) { labelLayer?.classList.toggle("near", f); },
     setVeryFar(f) { labelLayer?.classList.toggle("vfar", f); },
   };

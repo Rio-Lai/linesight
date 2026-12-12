@@ -30,12 +30,18 @@ def make_tools(storm: dict) -> list[Tool]:
     res = compute_watch(storm)
     seg_by = {s["sid"]: s for s in net["segments"]}
 
+    def _compass(b: float) -> str:
+        names = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+        i = int(((b + 22.5) % 360) // 45)
+        return f"from the {names[(i + 4) % 8]} towards the {names[i]}"
+
     def storm_summary() -> dict:
         tr = storm["track"]
         return {"name": storm["name"], "start": storm["start_iso"], "end": storm["end_iso"],
                 "story_seconds": storm["story_seconds"], "damage_threshold_ms": storm["damage_threshold_ms"],
                 "path": [{"t": s["t"], "lat": s["lat"], "lon": s["lon"], "peak_gust_ms": s["peak_gust_ms"],
                           "radius_km": s["radius_km"]} for s in tr[:: max(1, len(tr) // 6)]],
+                "direction": _compass(geo.bearing_deg(tr[0]["lat"], tr[0]["lon"], tr[-1]["lat"], tr[-1]["lon"])),
                 "track_length_km": round(sum(geo.haversine_km(a["lat"], a["lon"], b["lat"], b["lon"])
                                              for a, b in zip(tr, tr[1:])), 0),
                 "_note": f"Storm track read: {storm['name']}, peak gust {max(s['peak_gust_ms'] for s in tr):.0f} m/s"}

@@ -99,6 +99,8 @@ Every event: `{"seq": int, "t": float seconds since run start, "type": str, ...p
 | `plan.variant` | `variant{id, name, objective, metrics{customers_off, customers_restored_1h, psr_protected, cml_expected, gbp_expected, sorties, work_orders, generators}, change_id, status ("proposed")}` |
 | `plan.written` | `variant_id, change_id, nodes_written` |
 | `approval.done` | `variant_id, approved_by, change_id, commit, rejected[{variant_id, change_id}]` |
+| `story.phase` | `phase ("storm"/"watch"/"risk"/"risk_top"/"mission"/"findings"/"restore"/"dispatch"/"plans"/"approved"), caption, item_id? (risk_top: rank-1 item id)`. Captions are generic one-liners (see `events.CAPTIONS`); `t` is story time (excludes replay pauses) |
+| `db.stats` | `queries, ms_total` (TuringDB reads made so far in this run, cumulative; emitted after each agent finishes). `agent.log` tool_result lines also carry `queries` |
 | `run.done` | `run_id, duration_s` |
 
 ### REST

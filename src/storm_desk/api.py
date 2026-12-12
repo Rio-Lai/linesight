@@ -109,6 +109,33 @@ def replay_save() -> dict:
     return orchestrator.save_demo()
 
 
+def _ctl(action: str) -> dict:
+    run = latest_run()
+    ctl = getattr(run, "ctl", None) if run else None
+    if ctl is None:
+        return JSONResponse({"detail": "pause/resume/step only apply to a replay run; live runs cannot be paused"},
+                            status_code=409)
+    if ctl.finished:
+        return JSONResponse({"detail": "the replay has finished"}, status_code=409)
+    getattr(ctl, action)()
+    return {"run_id": run.run_id, "paused": ctl.paused, "t": round(run.now(), 2)}
+
+
+@app.post("/api/replay/pause")
+def replay_pause():
+    return _ctl("pause")
+
+
+@app.post("/api/replay/resume")
+def replay_resume():
+    return _ctl("resume")
+
+
+@app.post("/api/replay/step")
+def replay_step():
+    return _ctl("step")
+
+
 @app.get("/api/stream")
 async def stream(request: Request, run_id: str | None = Query(None)):
     run = get_run(run_id)
@@ -168,7 +195,7 @@ def approve(variant_id: str, req: ApproveReq | None = None) -> dict:
 @app.get("/api/audit")
 def audit(run_id: str | None = None) -> dict:
     from . import writeback
-    return writeback.audit(run_id)
+    return writeback.audit(run_id or (latest_run().run_id if latest_run() else None))
 
 
 class EvalReq(BaseModel):

@@ -300,6 +300,7 @@ def _write_variant(run_id: str, variant: str, mission_plan: dict, findings: list
                         {"a": sid, "b": psid})
 
         action_sids: list[str] = []
+        action_records: list[dict] = []
         for n, a in enumerate(actions):
             sid = f"act:{plan_id}:{n}"
             label, key, val = a["record"]
@@ -317,10 +318,14 @@ def _write_variant(run_id: str, variant: str, mission_plan: dict, findings: list
                        params, needs, why=f"action {n}")
             if ok:
                 action_sids.append(sid)
+                action_records.append({"sid": sid, "agent": a["agent"], "kind": a["kind"], "summary": a["summary"],
+                                       "why": a["summary"], "confidence": float(a["conf"]), "review_status": "pending_review",
+                                       "plan_id": plan_id, "change_id": int(change)})
 
         w.commit(); commits += 1   # final: makes the actions matchable for approve() (4 commits at most)
         _plans[plan_id] = {"plan_id": plan_id, "run_id": run_id, "variant": variant, "variant_name": vinfo["name"],
-                           "change_id": change, "actions": action_sids, "nodes_written": s.nodes,
+                           "change_id": change, "actions": action_sids, "action_records": action_records,
+                           "variant_objective": vinfo.get("objective", ""), "nodes_written": s.nodes,
                            "skipped": s.skipped, "written_at": now}
         w.checkout("main")
     run = get_run(run_id)
@@ -357,6 +362,7 @@ def approve(variant_id: str, approved_by: str, rationale: str = "", run_id: str 
             raise Conflict("plans still being written")
         others = {p["variant"]: p["change_id"] for p in run_plans if p["variant"] != variant_id and p.get("status") is None}
         change = plan["change_id"]
+        rationale = rationale or f"Chose '{plan['variant_name']}': {plan.get('variant_objective', '')}"
         w.checkout(change)
         at = _now()
         dsid = f"decision:{plan_id}"
@@ -391,6 +397,8 @@ def approve(variant_id: str, approved_by: str, rationale: str = "", run_id: str 
               "text": f"Approved by {approved_by}: {plan['variant_name']}; change {change} merged as commit {commit}.",
               "why": rationale or None})
     run.emit({"type": "approval.done", **res})
+    from .events import phase_event
+    run.emit(phase_event("approved"))
     return res
 
 
@@ -398,29 +406,47 @@ def pending_plans(run_id: str | None = None) -> list[dict]:
     return [p for p in _plans.values() if p.get("status") is None and (run_id is None or p["run_id"] == run_id)]
 
 
+def _approval_rows(decisions: list[dict]) -> list[dict]:
+    commits = {p["plan_id"]: p.get("commit") for p in _plans.values()}
+    return [{"who": d["approved_by"], "when": d["at"], "rationale": d["rationale"], "change_id": d["change_id"],
+             "plan_id": d["plan_id"], "run_id": d.get("run_id"), "commit": commits.get(d["plan_id"])} for d in decisions]
+
+
 def audit(run_id: str | None = None) -> dict:
-    """Merged AgentActions + ControllerDecisions on main, grouped by agent, plus pending plans from memory."""
-    cond = " WHERE a.run_id = $r" if run_id else ""
-    params = {"r": run_id} if run_id else None
+    """Audit for ONE run: proposed actions per variant (from memory), the merged record for this run read back
+    from main once approved, and `history`: approvals from earlier runs, kept apart so they are never confused."""
+    run = get_run(run_id)
+    rid = run.run_id if run else run_id
+    actions: list[dict] = []
+    decisions: list[dict] = []
+    hist: list[dict] = []
+    err = None
     try:
-        actions = db.records(
-            "MATCH (a:AgentAction)-[:TAKEN_BY]->(g:Agent)" + cond +
-            " RETURN a.sid AS sid, g.code AS agent, a.kind AS kind, a.summary AS summary, a.review_status AS review_status,"
-            " a.approved_by AS approved_by, a.plan_id AS plan_id, a.run_id AS run_id, a.change_id AS change_id,"
-            " a.at AS at, a.confidence AS confidence ORDER BY a.at, a.sid LIMIT 500", params)
-        decisions = db.records(
-            "MATCH (d:ControllerDecision)" + cond.replace("a.run_id", "d.run_id") +
+        if rid:
+            actions = db.records(
+                "MATCH (a:AgentAction)-[:TAKEN_BY]->(g:Agent) WHERE a.run_id = $r"
+                " RETURN a.sid AS sid, g.code AS agent, a.kind AS kind, a.summary AS summary,"
+                " a.review_status AS review_status, a.approved_by AS approved_by, a.plan_id AS plan_id,"
+                " a.run_id AS run_id, a.change_id AS change_id, a.at AS at, a.confidence AS confidence"
+                " ORDER BY a.at, a.sid LIMIT 500", {"r": rid})
+            decisions = db.records(
+                "MATCH (d:ControllerDecision) WHERE d.run_id = $r"
+                " RETURN d.sid AS sid, d.decision AS decision, d.approved_by AS approved_by, d.at AS at,"
+                " d.rationale AS rationale, d.plan_id AS plan_id, d.run_id AS run_id, d.change_id AS change_id"
+                " ORDER BY d.at", {"r": rid})
+        hist = db.records(
+            "MATCH (d:ControllerDecision)" + (" WHERE d.run_id <> $r" if rid else "") +
             " RETURN d.sid AS sid, d.decision AS decision, d.approved_by AS approved_by, d.at AS at,"
             " d.rationale AS rationale, d.plan_id AS plan_id, d.run_id AS run_id, d.change_id AS change_id"
-            " ORDER BY d.at", params)
-        err = None
+            " ORDER BY d.at DESC LIMIT 20", {"r": rid} if rid else None)
     except Exception as e:
-        actions, decisions, err = [], [], str(e)
-    commits = {p["plan_id"]: p.get("commit") for p in _plans.values()}
-    approvals = [{"who": d["approved_by"], "when": d["at"], "rationale": d["rationale"], "change_id": d["change_id"],
-                  "plan_id": d["plan_id"], "commit": commits.get(d["plan_id"])} for d in decisions]
+        err = str(e)
     by_agent: dict[str, list] = {}
     for a in actions:
         by_agent.setdefault(a["agent"], []).append({**a, "why": a["summary"]})
-    return {"actions": actions, "by_agent": by_agent, "decisions": decisions, "approvals": approvals,
-            "pending": pending_plans(run_id), "error": err}
+    proposed = [{"variant": p["variant"], "variant_name": p["variant_name"], "change_id": p["change_id"],
+                 "status": p.get("status") or "proposed", "actions": p.get("action_records", [])}
+                for p in _plans.values() if p["run_id"] == rid]
+    return {"run_id": rid, "proposed": proposed, "actions": actions, "by_agent": by_agent, "decisions": decisions,
+            "approvals": _approval_rows(decisions), "pending": pending_plans(rid),
+            "history": {"label": "Earlier approvals in the graph", "approvals": _approval_rows(hist)}, "error": err}

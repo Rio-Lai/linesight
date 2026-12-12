@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230f1214%27/%3E%3Cpath d=%27M4 22 L12 14 L18 19 L28 8%27 fill=%27none%27 stroke=%27%233cc6bc%27 stroke-width=%273%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E">
 <title>Linesight by RealityUAV · agent control room</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,12 +19,14 @@
 </head>
 <body>
 <header class="sd-top">
-  <div class="sd-brand"><b>by RealityUAV</b><span class="sd-prod">Linesight</span></div>
-  <div class="sd-scn"><span class="gk-k">Scenario</span><span id="scenName">Storm Severn (demo preset)<br><small>fictional network</small></span></div>
-  <div class="sd-q" title="Cypher queries run against TuringDB this run">TuringDB queries: <b id="qn">0</b></div>
+  <div class="sd-brand"><span class="sd-prod">Linesight</span><b>by RealityUAV · Agent control room</b></div>
+  <div class="sd-scn"><span id="scenName">Storm Severn (demo preset)<br><small>fictional network</small></span></div>
+  <div class="sd-q" title="Cypher queries run against TuringDB this run">TuringDB · <b id="qn">0</b> queries</div>
   <div class="sd-ctl">
     <button id="pill" class="sd-pill" hidden>2 plans awaiting approval</button>
     <span class="gk-seg" id="modeSeg" role="group" aria-label="Mode"><button class="gk-btn on" data-mode="replay">Replay</button><button class="gk-btn" data-mode="live">Live</button></span>
+    <button class="gk-btn sd-hb" id="presBtn" aria-pressed="true" title="Presenter mode: captions and the panels follow the story">Presenter</button>
+    <button class="gk-btn sd-hb" id="pauseBtn" hidden>Pause</button><button class="gk-btn sd-hb" id="stepBtn" hidden>Step</button>
     <button class="gk-btn sd-hb sd-drawbtn" id="drawBtn" hidden>Draw storm</button>
     <button id="runBtn" class="sd-run">Run storm</button>
     <button class="gk-btn sd-hb" id="evalBtn">Eval</button>
@@ -38,6 +41,7 @@
 <section id="sheet" class="sd-sheet" hidden></section>
 <div id="banner" class="sd-banner" hidden></div>
 <button id="foldL" class="sd-fold l" aria-label="Collapse risk panel">‹</button><button id="foldR" class="sd-fold r" aria-label="Collapse agents panel">›</button>
+<div id="caption" class="sd-caption"></div>
 <div id="modal" class="sd-modal" hidden></div>
 <div id="loading" class="sd-loading" hidden><div><b>Waiting for the Linesight server</b><small>GET /api/network</small></div></div>
 <div id="ready"></div>

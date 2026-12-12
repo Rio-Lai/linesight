@@ -37,7 +37,16 @@ def call_agent(run: Run, agent: str, fn_name: str, *args: Any, expect: str | Non
         _fallback(run, agent, repr(mod) if isinstance(mod, Exception) else f"no {fn_name}()")
         return None
     seen: set[str] = set()
+    try:
+        return _call(run, agent, fn, expect, seen, args, kw)
+    finally:
+        from . import db
+        st = db.stats()
+        b = getattr(run, "db_base", {"queries": 0, "ms": 0.0})
+        run.emit({"type": "db.stats", "queries": int(st["queries"] - b["queries"]), "ms_total": round(st["ms"] - b["ms"], 1)})
 
+
+def _call(run: Run, agent: str, fn, expect, seen, args, kw):
     def emit(ev: dict) -> None:
         seen.add(ev.get("type", ""))
         run.emit(ev)

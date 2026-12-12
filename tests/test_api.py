@@ -59,8 +59,8 @@ def test_sse_past_then_live():
                 got.append(json.loads(line[5:]))
                 if got[-1]["type"] == "run.done":
                     break
-    assert [e["type"] for e in got] == ["run.started", "run.done"]
-    assert [e["seq"] for e in got] == [0, 1]
+    assert [e["type"] for e in got] == ["run.started", "story.phase", "run.done"]
+    assert [e["seq"] for e in got] == [0, 1, 2]
 
 
 def test_retime():

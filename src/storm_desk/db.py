@@ -20,6 +20,8 @@ from . import config
 _WRITE_WORDS = re.compile(r"\b(CREATE|MERGE|SET|DELETE|REMOVE|DETACH|DROP|COMMIT|CHANGE)\b", re.I)
 
 _lock = threading.RLock()
+_stats_lock = threading.Lock()
+_stats = {"queries": 0, "ms": 0.0}
 _client: TuringDB | None = None
 
 
@@ -41,8 +43,24 @@ def _get() -> TuringDB:
     return _client
 
 
+def stats() -> dict[str, float]:
+    """Process-wide read counter: {queries, ms}. Callers diff two snapshots."""
+    with _stats_lock:
+        return dict(_stats)
+
+
 def read(cypher: str, params: dict[str, Any] | None = None) -> pd.DataFrame:
     """Run a read-only Cypher query against main. Raises ReadOnlyViolation on write keywords."""
+    t0 = time.perf_counter()
+    try:
+        return _read(cypher, params)
+    finally:
+        with _stats_lock:
+            _stats["queries"] += 1
+            _stats["ms"] += (time.perf_counter() - t0) * 1000
+
+
+def _read(cypher: str, params: dict[str, Any] | None = None) -> pd.DataFrame:
     if _WRITE_WORDS.search(_strip_strings(cypher)):
         raise ReadOnlyViolation("read() only accepts read-only Cypher")
     global _client

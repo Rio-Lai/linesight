@@ -47,6 +47,8 @@ const map = createMap($("#stage"), { extent: 6500, basemap: "plain", view: HOME_
   const orig = map.addLine, el = map.renderer.domElement;
   map.addLine = (...args) => { const l = orig(...args); l.material.resolution.set(el.clientWidth, el.clientHeight); return l; };
 }
+map.camera.near = 30; map.camera.updateProjectionMatrix();
+map.scene.traverse((o) => { if (o.isMesh && o.geometry?.type === "PlaneGeometry" && o.position.y < 0) { o.material.polygonOffset = true; o.material.polygonOffsetFactor = 2; o.material.polygonOffsetUnits = 2; o.material.depthWrite = false; o.renderOrder = -1; } });
 const clock = { t: 0, running: false };
 const netLayer = createNetLayer(map, net, idx);
 const storm = createStorm(map, clock);
@@ -66,7 +68,8 @@ const approve = async (id) => {
   const r = await api.approvePlan(id);
   api.emit({ type: "approval.done", variant_id: id, approved_by: "Duty control engineer", ...r, t: clock.t, _rest: true });
 };
-const compare = createCompare($("#sheet"), $("#pill"), { onApprove: approve });
+const compare = createCompare($("#sheet"), $("#pill"), { onApprove: approve, onOpen: () => { const rb = $("#realBtn"); if (rb.getAttribute("aria-pressed") === "true") rb.click(); } });
+let presenter = true;
 const risk = createRiskPanel(document.body, { onSelect });
 const right = createRightPanel(document.body, {
   onApprove: approve,
@@ -74,7 +77,7 @@ const right = createRightPanel(document.body, {
   onPlans: (vs, ap) => compare.update(vs, ap),
 });
 async function refreshAudit() {
-  try { const r = await api.getAudit(); right.setAudit(Array.isArray(r) ? r : r.items ?? r.audit ?? r.actions ?? []); } catch (e) { console.warn("audit", e); }
+  try { right.setAudit(await api.getAudit()); } catch (e) { console.warn("audit", e); }
 }
 const realnet = createRealnet(map, $("#realCard"), api.getRealnet);
 
@@ -98,7 +101,8 @@ api.on("*", (ev) => { if (typeof ev.t === "number" && ev.t > clock.t + 0.4 && ev
 
 api.on("run.started", (ev) => {
   resetAll();
-  clock.t = 0; clock.running = true;
+  clock.t = 0; clock.running = true; clock.paused = false; clock.stepping = false; syncPause();
+  pauseBtn.hidden = stepBtn.hidden = !(ev.mode === "replay") || api.MOCK;
   setRunning(true);
   $("#scenName").innerHTML = ev.storm?.name === "Custom storm" ? "Custom storm (live)<br><small>fictional network</small>" : "Storm Severn (demo preset)<br><small>fictional network</small>";
   draw.exit(true);
@@ -113,7 +117,7 @@ api.on("risk.item", (ev) => {
   const it = ev.item;
   risk.add(it);
   beacons.add(it);
-  if (!risk.selected() && it.rank === 1) risk.select(it.id, false);
+  if (!presenter && !risk.selected() && it.rank === 1) risk.select(it.id, false);
 });
 let tourTimer = null, missionSeen = false;
 function tour(items) {
@@ -130,7 +134,7 @@ function tour(items) {
 }
 api.on("risk.done", (ev) => {
   const items = ev.items ?? [];
-  if (items.length) { risk.setAll(items); items.forEach((i) => beacons.add(i)); tour(items); }
+  if (items.length) { risk.setAll(items); items.forEach((i) => beacons.add(i)); if (!presenter) tour(items); }
 });
 let missionVariant = null;
 api.on("mission.plan", (ev) => {
@@ -162,14 +166,66 @@ api.on("approval.done", (ev) => {
   director.overview();
   timebar.pip("controller", "done");
   toast(`Approved: change ${ev.change_id ?? ""} merged${ev.commit ? " (commit " + String(ev.commit).slice(0, 8) + ")" : ""}`);
+  if (ev._rest && presenter) { caption("Approved: merged into the main graph with a full audit trail."); right.showTab("audit"); }
   refreshAudit();
 });
-api.on("run.done", () => { setRunning(false); refreshAudit(); if (right.variantCount() === 1) compare.open(); });
-let nq = 0;
-api.on("agent.log", (ev) => { if (ev.cypher) $("#qn").textContent = ++nq; });
+api.on("run.done", () => { pauseBtn.hidden = stepBtn.hidden = true; clock.paused = false; setRunning(false); refreshAudit(); if (right.variantCount() === 1) compare.open(); });
+let qAcc = 0, qStat = 0;
+const showQ = () => ($("#qn").textContent = Math.max(qAcc, qStat).toLocaleString("en-GB"));
+api.on("db.stats", (ev) => { qStat = Number(ev.queries) || 0; showQ(); });
+api.on("agent.log", (ev) => { if (ev.kind === "tool_result") { const n = Number(ev.queries) || (ev.cypher ? 1 : 0); if (n) { qAcc += n; showQ(); } } });
+
+// ---- presenter mode: captions, panels and camera follow story.phase
+const cap = $("#caption");
+let capTimer = null;
+function caption(text) {
+  clearTimeout(capTimer);
+  cap.classList.remove("show");
+  capTimer = setTimeout(() => { cap.textContent = text ?? ""; if (text && presenter) cap.classList.add("show"); }, 220);
+}
+api.on("story.phase", (ev) => {
+  if (clock.stepping) { clock.paused = true; clock.stepping = false; syncPause(); }
+  caption(ev.caption);
+  if (!presenter) return;
+  const ph = ev.phase;
+  if (["storm", "watch", "risk", "risk_top", "mission", "findings", "restore", "dispatch"].includes(ph)) right.showTab("agents");
+  if (ph === "storm") director.storm(storm.state);
+  if (ph === "risk_top" && ev.item_id) { risk.select(ev.item_id, false); }
+  if (ph === "mission" && !graph.isPinned()) graph.hide();
+  if (ph === "plans") { right.showTab("plans"); compare.open(); director.overview(); }
+  if (ph === "approved") { right.showTab("audit"); refreshAudit(); }
+});
+$("#presBtn").addEventListener("click", (e) => {
+  presenter = !presenter;
+  e.currentTarget.setAttribute("aria-pressed", String(presenter));
+  e.currentTarget.classList.toggle("on", presenter);
+  if (!presenter) cap.classList.remove("show");
+});
+$("#presBtn").classList.add("on");
+
+// ---- replay pause / step / resume
+const pauseBtn = $("#pauseBtn"), stepBtn = $("#stepBtn");
+function syncPause() { pauseBtn.textContent = clock.paused ? "Resume" : "Pause"; pauseBtn.classList.toggle("on", clock.paused); }
+async function ctl(action) {
+  try {
+    const r = await api.replayCtl(action);
+    if (action === "pause") clock.paused = true;
+    if (action === "resume") { clock.paused = false; clock.stepping = false; }
+    if (action === "step") { clock.paused = false; clock.stepping = true; }
+    if (r && r.paused === false && action !== "step") clock.paused = false;
+  } catch (e) { toast(String(e.message ?? e).slice(0, 120)); }
+  syncPause();
+}
+pauseBtn.addEventListener("click", () => ctl(clock.paused ? "resume" : "pause"));
+stepBtn.addEventListener("click", () => ctl("step"));
+addEventListener("keydown", (e) => {
+  if (pauseBtn.hidden || /INPUT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName ?? "")) return;
+  if (e.code === "Space") { e.preventDefault(); ctl(clock.paused ? "resume" : "pause"); }
+  if (e.code === "ArrowRight") { e.preventDefault(); ctl("step"); }
+});
 
 function resetAll() {
-  opsR = opsD = null; missionSeen = false; clearTimeout(tourTimer); nq = 0; $("#qn").textContent = "0";
+  opsR = opsD = null; missionSeen = false; clearTimeout(tourTimer); qAcc = qStat = 0; $("#qn").textContent = "0"; cap.classList.remove("show");
   ops.reset(); compare.reset(); $("#banner").hidden = true; netLayer.setDim(false);
   missionVariant = null;
   netLayer.reset(); storm.reset(); beacons.reset(); drones.reset(); pathLayer.hide(); graph.hide();
@@ -212,6 +268,7 @@ $("#realBtn").addEventListener("click", (e) => {
   e.currentTarget.setAttribute("aria-pressed", String(on));
   e.currentTarget.classList.toggle("on", on);
   realnet.set(on);
+  if (on) compare.close();
   if (on) director.focus({ x: -1850, z: -600 }, 9000);
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#modal").hidden = true; });
@@ -225,9 +282,16 @@ for (const [id, cls, side] of [["#foldL", "lp-off", "l"], ["#foldR", "rp-off", "
 }
 
 // ---------------------------------------------------------------- frame loop
-let gustShown = 0;
+let gustShown = 0, playT = 0;
+function playSet() {
+  const s = new Set();
+  const add = (sid) => { if (idx.subs.has(sid)) s.add(sid); };
+  for (const it of risk.items()) { (it.sids ?? []).forEach(add); (it.path ?? []).forEach((n) => add(n.sid)); }
+  if (storm.state.active) for (const sub of idx.subs.values()) if (Math.hypot(sub.x - storm.state.x, sub.z - storm.state.z) < storm.state.r * 0.5) s.add(sub.sid);
+  return s;
+}
 map.onFrame((dt, now) => {
-  if (clock.running) clock.t += dt * SPEED;
+  if (clock.running && !clock.paused) clock.t += dt * SPEED;
   storm.update(clock.t, dt);
   netLayer.update(clock.t);
   beacons.update(dt, now);
@@ -243,6 +307,7 @@ map.onFrame((dt, now) => {
   netLayer.setFar(d > 9000);
   netLayer.setVeryFar(d > 30000);
   netLayer.setNear(d < 3500);
+  if ((playT += dt) > 0.5) { playT = 0; netLayer.setPlay(playSet()); }
 });
 
 director.overview(true, 0);

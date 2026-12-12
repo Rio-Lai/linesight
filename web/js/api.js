@@ -38,7 +38,9 @@ export async function getNetwork() {
 }
 export const getHealth = () => fetch("/api/health").then((r) => r.json());
 export const getRealnet = () => http("/api/realnet");
-export const getAudit = () => http("/api/audit");
+let currentRun = null;
+export const getAudit = () => http(currentRun ? `/api/audit?run_id=${encodeURIComponent(currentRun)}` : "/api/audit");
+export const replayCtl = (action) => (MOCK ? Promise.resolve({ paused: action === "pause" }) : http(`/api/replay/${action}`, { method: "POST", body: "{}" }));
 export const getPlans = () => http("/api/plans");
 export const runEval = () => http("/api/eval", { method: "POST", body: "{}" });
 export const approvePlan = (id, by = "Duty control engineer") =>
@@ -61,6 +63,7 @@ export async function startRun(mode, { speed = 1, onError, onNote, storm } = {})
   }
   const rr = await http("/api/run", { method: "POST", body: JSON.stringify(storm ? { mode, storm } : { mode }) });
   const { run_id } = rr;
+  currentRun = run_id;
   if (rr.note) onNote?.(rr.note);
   es = new EventSource(`/api/stream?run_id=${encodeURIComponent(run_id)}`);
   es.onmessage = (m) => {

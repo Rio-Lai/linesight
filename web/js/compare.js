@@ -2,17 +2,18 @@
 import { esc, toast } from "../kit/ui.js";
 import { normMetrics, ROWS, winners, gbp, gbpK, num, approvalLine, confirmClick, chgLabel, lcFirst, PLACEHOLDER_NOTE } from "./panels.js";
 
-export function createCompare(el, pill, { onApprove }) {
+export function createCompare(el, pill, { onApprove, onOpen }) {
   let vs = [], ap = null, isOpen = false, auto = false;
   const fmt = { gbp: gbpK, customers_off: num, restored: num, psr: num, cml: num };
 
   function render() {
     const win = winners(vs);
-    const wins = vs.map((_, i) => ROWS.filter(([k]) => win[k] === i).map(([, l]) => l));
+    const rl = (k, l) => (k === "restored" ? normMetrics(vs[0]?.metrics).restLabel : l);
+    const wins = vs.map((_, i) => ROWS.filter(([k]) => win[k] === i).map(([k, l]) => rl(k, l)));
     const cols = `grid-template-columns:minmax(120px,170px) repeat(${vs.length},minmax(0,1fr))`;
     el.innerHTML = `<div class="cp-card" role="dialog" aria-label="Compare plans">
       <button class="cp-x" aria-label="Dismiss">×</button>
-      ${ap ? `<div class="cp-banner">${approvalLine(ap)}</div>` : `<p class="gk-k">Compare plans · each lives on its own TuringDB change</p>`}
+      ${ap ? `<div class="cp-banner">${approvalLine(ap)}</div>` : `<h2 class="cp-h">Choose a plan</h2><p class="gk-k">Each plan lives on its own TuringDB change</p>`}
       <div class="cp-grid" style="${cols}">
         <span></span>${vs.map((v, i) => {
           const merged = ap?.variant_id === v.id, gone = ap && !merged;
@@ -20,7 +21,7 @@ export function createCompare(el, pill, { onApprove }) {
             ${merged ? '<span class="gk-tag ok">Merged</span>' : gone ? '<span class="cp-stamp">Discarded (change deleted)</span>'
               : `<button class="sd-approve" data-id="${esc(v.id)}">Approve</button>`}</div>`;
         }).join("")}
-        ${ROWS.map(([k, label]) => `<span class="cp-l">${label}</span>${vs.map((v, i) => {
+        ${ROWS.map(([k, label]) => `<span class="cp-l">${rl(k, label)}</span>${vs.map((v, i) => {
           const m = normMetrics(v.metrics), gone = ap && ap.variant_id !== v.id;
           const lab = k === "restored" ? m.restLabel : label;
           return `<span class="cp-v${win[k] === i ? " win" : ""}${gone ? " gone" : ""}">${(fmt[k] ?? num)(m[k])}${win[k] === i ? '<i>best</i>' : ""}</span>`;
@@ -31,6 +32,7 @@ export function createCompare(el, pill, { onApprove }) {
   }
   const show = (on) => {
     isOpen = on;
+    if (on) onOpen?.();
     el.hidden = !on;
     pill.hidden = on || vs.length < 2 || !!ap;
   };
@@ -45,7 +47,7 @@ export function createCompare(el, pill, { onApprove }) {
   return {
     update(variants, approval) {
       vs = variants; ap = approval;
-      pill.textContent = `${vs.length} plans awaiting approval`;
+      pill.textContent = "Choose a plan";
       if (vs.length >= 2 && !auto) { auto = true; render(); show(true); return; }
       render();
       if (ap) pill.hidden = true; else if (!isOpen) pill.hidden = vs.length < 2;

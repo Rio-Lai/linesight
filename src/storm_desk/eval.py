@@ -31,6 +31,33 @@ BROMYARD_SIDS = {"pss:bromyard", "c33:73", "c33:74"}
 PERSHORE_SIDS = {"xfmr:pershore:t2", "pss:pershore"}
 
 
+def _facts() -> dict[str, str]:
+    """Numbers quoted in `what_the_data_says`, read from the graph so the text always matches the data."""
+    f: dict[str, str] = {}
+    try:
+        r = db.records("MATCH (s:SensorChannel) WHERE s.alarm = true AND s.measure CONTAINS \"partial\" "
+                       "RETURN s.last_value AS v, s.threshold AS th, s.unit AS u LIMIT 1")[0]
+        f["pd"] = f"{r['v']:,.0f} {r['u']} against a {r['th']:,.0f} {r['u']} threshold"
+    except Exception:
+        f["pd"] = "above its threshold"
+    try:
+        n = db.records("MATCH (i:Inspection {status: \"skipped\"})-[:INSPECTED]->(s {sid: \"pss:pershore\"}) "
+                       "RETURN count(i) AS n")[0]["n"]
+        f["skipped"] = f"{int(n)} skipped inspections"
+    except Exception:
+        f["skipped"] = "skipped inspections"
+    return f
+
+
+def _says(sid: str, f: dict[str, str]) -> str:
+    return {
+        "bromyard_cascade": f"Bromyard primary has a partial-discharge alarm on a 33 kV cable section ({f['pd']}) and "
+                            "only two thin circuits: if the other circuit falls in a storm the whole primary is lost.",
+        "pershore_t2": f"Pershore primary's T2 is an end-of-life (HI5) transformer with a rising dissolved-gas alarm "
+                       f"and {f['skipped']} at the substation.",
+    }.get(sid, "")
+
+
 def _text(it: dict) -> str:
     return " ".join([str(it.get("why") or ""), *[str(r) for r in it.get("reasons") or []]]).lower()
 
@@ -126,15 +153,27 @@ def run_eval(mode: str | None = None, run_id: str | None = None) -> dict:
     res = score_items(items)
     base = score_items(base_items[:TOP]) if mode != "deterministic" else res
     scen = []
+    facts = _facts()
+    import re
+    for r_ in res[1:2]:   # the skipped-inspection count must match what the cited evidence says
+        for e_ in r_["evidence"]:
+            m = next((re.search(r"(\d+) inspections? at", x) for x in e_["reasons"] if re.search(r"(\d+) inspections? at", x)), None)
+            if m:
+                facts["skipped"] = f"{m.group(1)} skipped inspections"
+                break
     for (sid, name, says), r, b in zip(SCENARIOS, res, base):
-        scen.append({"id": sid, "name": name, "what_the_data_says": says, **r, "baseline_passed": b["passed"]})
+        scen.append({"id": sid, "name": name, "what_the_data_says": _says(sid, facts) or says, **r,
+                     "baseline_passed": b["passed"]})
     score = sum(1 for s in scen if s["passed"])
     bscore = sum(1 for b in base if b["passed"])
     missed = [s["name"] for s in scen if not s["passed"]]
     summary = (f"The agents surfaced {score} of 4 hidden scenarios in their top {TOP} ({mode} mode); the deterministic "
                f"baseline alone surfaces {bscore} of 4. " +
-               ("Every scenario was found without being named in any prompt." if not missed else
-                f"Not found: {', '.join(missed)}."))
+               (f"Not found: {', '.join(missed)}." if missed else
+                "None of the scenarios is named in any prompt." +
+                (" The baseline scores the same because the scoring tools carry the evidence; the agents add the "
+                 "ordering, the verification calls, the act-now narrative and the written justifications."
+                 if bscore == score else "")))
     rep = {"score": score, "out_of": 4, "mode": mode, "ran_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
            "duration_s": round(time.monotonic() - t0, 1), "scenarios": scen, "baseline": {"score": bscore},
            "summary": summary}

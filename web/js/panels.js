@@ -14,9 +14,18 @@ export function tidy(title = "") {
   }
   return title;
 }
+export function shortTitle(it) {
+  const t = String(it.title ?? "");
+  let m;
+  if ((m = /^(.+?) primary: .*?33 kV.*?N-1/i.exec(t))) return `${m[1]} primary · 33 kV N-1`;
+  if ((m = /^(\S+(?: \S+)? T\d)\b.*?(HI\d)/i.exec(t))) return `${m[1]} · ${m[2]} transformer`;
+  let s = tidy(t).replace(/\s*\([^)]*\)/g, "").replace(/ section (\d+)/i, " s$1").replace(/\s{2,}/g, " ").trim();
+  if (s.length > 46) { s = s.slice(0, 46); s = s.slice(0, s.lastIndexOf(" ")) + "…"; }
+  return s;
+}
 export function normMetrics(m = {}) {
   const r1 = m.customers_restored_1h;
-  return { customers_off: m.customers_off, restored: r1 ?? m.customers_restored_3h, restLabel: r1 != null ? "restored in 1 h" : "restored in 3 h",
+  return { customers_off: m.customers_off, restored: r1 ?? m.customers_restored_3h, restLabel: r1 != null ? "Restored in 1 h" : "Restored in 3 h",
     psr: m.psr_protected ?? m.psr_protected_est, cml: m.cml_expected, gbp: m.gbp_expected, sorties: m.sorties, work_orders: m.work_orders, generators: m.generators };
 }
 export const ROWS = [["customers_off", "Customers off", -1], ["restored", "Restored in time", 1], ["psr", "PSR protected (est.)", 1], ["cml", "Customer minutes lost", -1], ["gbp", "Expected cost", -1]];
@@ -61,9 +70,9 @@ const hhmm = (t) => { const m = 180 + Math.round((Math.max(0, Math.min(90, t)) /
 
 // ------------------------------------------------------------------ risk
 export function createRiskPanel(parent, { onSelect }) {
-  const panel = createTabPanel(parent, "left", [{ id: "risk", label: "Risk · what matters" }]);
+  const panel = createTabPanel(parent, "left", [{ id: "risk", label: "Risk" }]);
   const pane = panel.pane("risk");
-  pane.innerHTML = `<div class="rk-sum"><span class="gk-k">Ranked by £ exposure</span><span class="rk-n"></span></div><div class="rk-act" hidden></div><div class="rk-empty">Press <b>Run storm</b>. Risk ranks the spans, circuits and primaries that matter most, with the graph path that justifies each.</div><ol class="rk-list"></ol>`;
+  pane.innerHTML = `<h2 class="rk-h">What matters</h2><div class="rk-sum"><span class="gk-k">Ranked by risk · £ exposure + vulnerable customers</span><span class="rk-n"></span></div><div class="rk-act" hidden></div><div class="rk-empty">Press <b>Run storm</b>. Risk ranks the spans, circuits and primaries that matter most, with the graph path that justifies each.</div><ol class="rk-list"></ol>`;
   const actBox = pane.querySelector(".rk-act"), list = pane.querySelector(".rk-list"), empty = pane.querySelector(".rk-empty"), count = pane.querySelector(".rk-n");
   let items = [], sel = null, maxScore = 1;
 
@@ -72,20 +81,20 @@ export function createRiskPanel(parent, { onSelect }) {
     maxScore = Math.max(1, ...items.map((i) => i.gbp?.total ?? i.score ?? 0));
     empty.hidden = items.length > 0;
     count.textContent = items.length ? `${items.length} items` : "";
-    const act = items.filter((i) => i.act_now);
-    actBox.hidden = !act.length;
-    actBox.innerHTML = act.map((i) => `<button class="rk-actrow" data-id="${esc(i.id)}"><span class="rk-actb">Act now</span><b>${esc(tidy(i.title))}</b><span>${esc(i.action ?? "")}</span></button>`).join("");
+    actBox.hidden = true;
     list.innerHTML = items.map((it) => {
       const tot = it.gbp?.total ?? 0;
-      return `<li><button class="rk-card${it.id === sel ? " on" : ""}${it._new ? " new" : ""}" data-id="${esc(it.id)}">
+      const on = it.id === sel;
+      return `<li><button class="rk-card${on ? " on" : ""}${it._new ? " new" : ""}" data-id="${esc(it.id)}">
         <span class="rk-rank">${it.rank}</span>
         <span class="rk-body">
-          ${it.act_now ? '<span class="rk-chip">Act now</span>' : ""}<span class="rk-kick">${esc(KIND_LABEL[it.kind] ?? it.kind)}${it.p_fail != null ? ` · p(fail) ${Math.round(it.p_fail * 100)}%` : ""}</span>
-          <span class="rk-title">${esc(tidy(it.title))}</span>
+          <span class="rk-kick">${esc(KIND_LABEL[it.kind] ?? it.kind)}${it.p_fail != null ? ` · p(fail) ${Math.round(it.p_fail * 100)}%` : ""}${it.act_now ? ' <span class="rk-chip">Act now</span>' : ""}</span>
+          <span class="rk-title">${esc(shortTitle(it))}</span>
           <span class="rk-money">${gbp(tot)}<small>exposure</small></span>
           <span class="rk-bar"><i style="width:${Math.max(3, (tot / maxScore) * 100)}%"></i></span>
-          <span class="rk-meta"><b>${num(it.customers)}</b> customers <span class="dot">·</span> <b class="psr">${num(it.psr_customers_est ?? it.psr_customers)}</b> PSR (est.)</span>
-          ${(it.flags ?? []).length ? `<span class="rk-flags">${it.flags.map((f) => `<i>${esc(String(f).replace(/_/g, " "))}</i>`).join("")}</span>` : ""}<span class="rk-why">${esc((it.reasons ?? [])[0] ?? "")}</span>
+          <span class="rk-meta">${num(it.customers)} customers · ${num(it.psr_customers_est ?? it.psr_customers)} PSR (est.)</span>
+          ${on ? `<span class="rk-full">${esc(tidy(it.title))}</span>${it.act_now && it.action ? `<span class="rk-action">${esc(it.action)}</span>` : ""}${(it.flags ?? []).length ? `<span class="rk-flags">${it.flags.map((f) => `<i>${esc(String(f).replace(/_/g, " "))}</i>`).join("")}</span>` : ""}` : ""}
+          <span class="rk-why${on ? " full" : ""}">${esc((it.reasons ?? [])[0] ?? "")}</span>
         </span></button></li>`;
     }).join("");
     for (const it of items) it._new = false;
@@ -177,20 +186,26 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
     try { await onApprove(b.dataset.id); } catch (err) { b.disabled = false; b.textContent = "Approve"; toast("Approve failed: " + err.message); }
   });
 
+  const msTxt = (ms) => (Number(ms) < 1 ? "<1 ms" : `${ms} ms`);
   const pretty = (ev) => {
     const t = String(ev.text ?? "");
     if (ev.kind === "tool_call") {
-      const m = /^(\w+)\s*(\{.*\})?\s*$/s.exec(t);
+      const m = /^(\[[^\]]+\]\s*)?(\w+)\s*(\{.*\})?\s*$/s.exec(t);
       if (!m) return t;
       let args = "";
-      try { args = m[2] ? Object.values(JSON.parse(m[2])).filter((v) => typeof v !== "object").join(", ") : ""; } catch { args = ""; }
-      return args ? `${m[1]} · ${args}` : m[1];
+      try {
+        const o = m[3] ? JSON.parse(m[3]) : {};
+        const e = Object.entries(o).filter(([, v]) => typeof v !== "object" && v !== "");
+        args = e.length === 1 && /^(sid|id|code|name)$/.test(e[0][0]) ? String(e[0][1]) : e.map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`).join(", ");
+      } catch { args = ""; }
+      return `${m[1] ?? ""}${m[2]}${args ? " · " + args : ""}`;
     }
     if (ev.kind === "tool_result") {
       const ms = /\((\d+)\s*ms\)/.exec(t)?.[1];
-      return ev.cypher ? `Ran a graph query${ms ? ` (${ms} ms)` : ""}` : t;
+      const n = ev.queries;
+      return ev.cypher ? `Ran ${n > 1 ? n + " graph queries" : "a graph query"}${ms != null ? ` (${msTxt(ms)})` : ""}` : t.replace(/\((\d+)\s*ms\)/, (_, a) => `(${msTxt(a)})`);
     }
-    return t;
+    return t.replace(/\((\d+)\s*ms\)/, (_, a) => `(${msTxt(a)})`);
   };
   let lastKey = "";
   feed.addEventListener("click", (e) => {
@@ -238,17 +253,20 @@ export function createRightPanel(parent, { onApprove, onOpenAudit, onPlans }) {
     setApproval(a) { approval = a; renderPlans(); },
     getApproval: () => approval,
     variantCount: () => variants.length,
-    setAudit(rows) {
-      const nameOf = (s) => variants.reduce((t, v) => t.split(v.id).join(v.name), String(s ?? ""));
+    setAudit(rep) {
       const box = up.querySelector(".au-list");
-      if (!rows.length) { box.innerHTML = '<p class="au-empty">Nothing recorded yet.</p>'; return; }
-      box.innerHTML = rows.map((r) => {
-        const st = r.review_status ?? r.status ?? "";
-        const when = r.at ?? r.ts ?? r.time ?? "";
-        return `<div class="au-row"><div class="au-top"><span class="ag-badge a-${esc(r.agent ?? "controller")}">${esc(r.agent ?? "controller")}</span><span class="au-act">${esc(nameOf(r.action ?? r.kind ?? ""))}</span><span class="gk-tag ${/approv|accept|merg/i.test(st) ? "ok" : ""}">${esc(String(st).replace(/_/g, " "))}</span></div>
-          ${r.why ? `<p class="why">${esc(nameOf(r.why))}</p>` : ""}
-          <p class="au-meta">${r.approved_by ? `Approved by <b>${esc(r.approved_by)}</b> · ` : ""}${r.change_id ? `change <code>${esc(chgLabel(r.change_id))}</code>` : ""}${r.commit ? ` · commit <code>${esc(String(r.commit).slice(0, 12))}</code>` : ""}${when ? ` · ${esc(String(when).slice(0, 19).replace("T", " "))}` : ""}</p></div>`;
-      }).join("");
+      if (Array.isArray(rep)) rep = { actions: rep, proposed: [], approvals: [] };
+      const when = (w) => esc(String(w ?? "").slice(0, 19).replace("T", " "));
+      const act = (a) => `<div class="au-row"><div class="au-top"><span class="ag-badge a-${esc(a.agent ?? "controller")}">${esc(a.agent ?? "agent")}</span><span class="au-act">${esc(a.summary ?? a.action ?? a.kind ?? a.text ?? "")}</span></div>${a.why ? `<p class="why">${esc(a.why)}</p>` : ""}</div>`;
+      const merged = (rep.approvals ?? []).map((a) => `<div class="au-merged"><p class="gk-k">Merged into main</p>
+        <p class="au-who">Approved by <b>${esc(a.who ?? a.approved_by ?? "")}</b></p>
+        <p class="au-meta">${when(a.when ?? a.at)}${a.change_id ? ` · TuringDB change <code>${esc(chgLabel(a.change_id))}</code>` : ""}${a.commit ? ` · commit <code>${esc(String(a.commit).slice(0, 12))}</code>` : ""}</p>
+        ${a.rationale ? `<p class="why">${esc(a.rationale)}</p>` : ""}</div>`).join("");
+      const prop = (rep.proposed ?? []).map((v) => `<details class="au-var" ${!(rep.approvals ?? []).length ? "open" : ""}><summary>${esc(v.variant_name ?? v.variant)} <span class="gk-tag ${/merg|approv/i.test(v.status) ? "ok" : ""}">${esc(v.status ?? "proposed")}</span> <code>${esc(chgLabel(v.change_id))}</code></summary>${(v.actions ?? []).slice(0, 10).map(act).join("") || '<p class="au-empty">No actions recorded.</p>'}${(v.actions ?? []).length > 10 ? `<p class="au-empty">+ ${(v.actions ?? []).length - 10} more</p>` : ""}</details>`).join("");
+      const hist = rep.history?.approvals ?? [];
+      const histH = hist.length ? `<details class="au-hist"><summary>${esc(rep.history.label ?? "Earlier approvals in the graph")} (${hist.length})</summary>${hist.map((a) => `<div class="au-row"><p class="au-meta"><b>${esc(a.who ?? "")}</b> · ${when(a.when)}${a.change_id ? ` · change <code>${esc(chgLabel(a.change_id))}</code>` : ""}${a.commit ? ` · commit <code>${esc(String(a.commit).slice(0, 12))}</code>` : ""}</p>${a.rationale ? `<p class="why">${esc(a.rationale)}</p>` : ""}</div>`).join("")}</details>` : "";
+      const legacy = !rep.proposed && !rep.approvals && rep.actions ? rep.actions.map(act).join("") : "";
+      box.innerHTML = merged + prop + legacy + histH || '<p class="au-empty">Nothing recorded yet.</p>';
     },
     reset() {
       feed.innerHTML = ""; feedEmpty.hidden = false; lastKey = "";
