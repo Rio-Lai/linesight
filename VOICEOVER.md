@@ -17,15 +17,16 @@ Use **Pause** if you need a breath; the story clock and the narration stay in st
 | 0:50 | 39 s | Findings pop up: damage, vegetation, clear | "The drones report back: damage here, a tree in the line there, all clear elsewhere." |
 | 1:02 | 51 s | Restore: switches close, feeders relight | "The Restore agent finds back-feed routes through normally-open points, and checks the receiving substation has the headroom." |
 | 1:12 | 61 s | Dispatch: crews and generators move out | "Dispatch sends the nearest crews, checks spare parts, and moves mobile generators to vulnerable customers." |
-| 1:23 | 72 s | **Choose a plan**: the two plans side by side | "Now it's your call. Two plans, each on its own branch of the graph. One protects vulnerable customers first. The other gets the most people back soonest." |
-| 1:35 | ~84 s | Click **Approve** (and confirm) on one plan | "I'll approve this one. It merges into the graph, and the other is discarded." |
-| 1:42 | ~91 s | Audit tab | "Every action is on the record: which agent did it, why, and who approved it." |
-| 1:50 | (after) | Hold on the map, or the Linesight title | "Linesight. Your agents do the work. You stay in charge." |
+| 1:29 | 78 s | **Choose a plan**: the two plans side by side | "Now it's your call. Two plans, each on its own branch of the graph. One protects vulnerable customers first. The other gets the most people back soonest." |
+| 1:39 | ~88 s | Click **Approve** (and confirm) on one plan | "I'll approve this one. It merges into the graph, and the other is discarded." |
+| 1:46 | ~95 s | Audit tab | "Every action is on the record: which agent did it, why, and who approved it." |
+| 1:52 | (after) | Hold on the map, or the Linesight title | "Linesight. Your agents do the work. You stay in charge." |
 
 Notes for the presenter
 
 - Aircraft figures in the app are generic placeholders, and PSR counts marked "est." are scaled from a 1-in-70
   sample. Don't quote them as real performance.
 - If asked "what do the agents add over the formula?": they choose what to verify, check the top items against the graph,
-  order the plans by your objective, and write the reasons a controller can audit. Eval shows they find all four
-  hidden problems in the data without being told what they are.
+  order the plans by your objective, and write the reasons a controller can audit. Eval shows the agents surface all
+  four hidden problems in the data without being told what they are; be straight that the no-LLM baseline scores 4/4
+  too, so the agents' value is the verification, the act-now calls and the explanations, not the count.
