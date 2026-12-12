@@ -16,7 +16,7 @@
   energy_grid's history. I plan to do **one rehearsal approval** during the replay recording (~15:30) so the demo's
   merge is not its first. Say no if you'd rather the first merge be the live one.
 
-## Status (15:30)
+## Status (15:23)
 - Your answers applied: changes 8 and 9 deleted; `cleanup_changes.py --delete` removed 24 of Linesight's own test
   changes (only change 1, not ours, remains open). Your 15:06 approval verified in main (ControllerDecision, approved
   actions, hubs, sorties, findings, switching plans; HEAD edebf5d3). The scratch graph cannot be deleted through
