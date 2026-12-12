@@ -11,6 +11,16 @@
   energy_grid's history. I plan to do **one rehearsal approval** during the replay recording (~15:30) so the demo's
   merge is not its first. Say no if you'd rather the first merge be the live one.
 
+## Status (15:14)
+- **Milestones 0–4 done, ahead of plan.** The demo replay is recorded (`data/replay/demo_run.json`, a real live run
+  with no fallbacks) and plays end to end in the UI in ~90 s, creating real TuringDB changes for both plans.
+- The two plans now differ on merit: "Vulnerable first" protects more PSR customers (560 vs 432 est.); "Fewest
+  minutes lost" loses fewer customer minutes (0.77m vs 1.04m) at lower expected cost. An agent's reorder is kept only if
+  it doesn't worsen its own plan's objective.
+- Eval: 4/4 for the agents and 4/4 for the no-LLM baseline (see D14 for the vegetation margin).
+- 48 tests. Reviews: backend (Opus) and frontend (Opus) done, all MUST items fixed.
+- Now: optional "draw your own storm" (live mode), small polish, then final review, screenshots, README.
+
 ## Status (14:50)
 - Everything in Milestones 1, 2 and 3 runs end to end: a live run takes ~63 s with no fallbacks (Watch → Risk →
   two variants of Mission/Restore/Dispatch → two TuringDB changes → compare). Each variant wins on its own objective.
@@ -50,3 +60,6 @@
 - 14:44 Eval mode; vegetation recurrence signal; second live run clean. Committed.
 - 14:48 Frontend review (Opus) started.
 - 14:53 Frontend review: feed blank (undefined function from an untested last tweak), live variants nearly identical, eval modal and graph path unreadable, 1280×800 overflow. Fixes dispatched to C (UI) and D (variant guard, more Cypher). New rule: screenshots after the final change before any commit.
+- 15:00 UI fixes committed. 15:05 variant guard + Cypher on all graph tools.
+- 15:09 Recorded the demo replay from a clean live run; verified Replay mode on screen end to end.
+- 15:13 Started optional draw-your-own-storm feature (live mode only) and polish.
